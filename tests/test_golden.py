@@ -6,10 +6,20 @@ import numpy as np
 import pytest
 
 from cases import CASES
-from golden import EXPECTED, compare, load
+from golden import DATA, EXPECTED, compare, load
 from sirat._rstats import set_seed
 
 NAMES = sorted(p.stem for p in EXPECTED.glob("*.json") if not p.stem.startswith("replay_"))
+
+
+def _local(v):
+    if isinstance(v, str) and v.startswith("/") and "tests/golden/data/" in v:
+        return str(DATA / v.split("tests/golden/data/")[-1])
+    if isinstance(v, dict):
+        return {k: _local(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_local(x) for x in v]
+    return v
 
 
 @pytest.mark.parametrize("name", NAMES)
@@ -18,7 +28,7 @@ def test_golden(name):
         pytest.skip("no Python twin yet")
     case = CASES[name]
     fun, opts = case if isinstance(case, tuple) else (case, {})
-    r = load(name)
+    r = _local(load(name))
     if r["seed"] is not None:
         set_seed(r["seed"])
     err = None

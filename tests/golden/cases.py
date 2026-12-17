@@ -410,6 +410,8 @@ import os
 import shutil
 import tempfile
 
+import pytest
+
 from sirat import gencode as GC
 from sirat._rbase import sortStrings
 from sirat._rds import readRDS
@@ -422,6 +424,15 @@ QP = "tests/golden/data/quant-plain"
 QB = "tests/golden/data/quant-big"
 TXFA = "tests/golden/data/tx.fa"
 BUILTIN = os.environ.get("SIRAT_BASELINES", "../SIRAT-release/data-raw/baselines")
+
+
+def builtin_rds():
+    f = os.path.join(BUILTIN, "GSE227748-Basal-gencodeM38.rds")
+    if not os.path.exists(f):
+        pytest.skip("set SIRAT_BASELINES to the folder of GSE227748-Basal-gencodeM38.rds")
+    return f
+
+
 TDES = dict(DTE=dict(prop=0.3), DTU=dict(prop=0.2), DTUswap=dict(prop=0.2, lfc=2), DTEDTU=dict(prop=0.2, lfc=1.5, dist="normal"))
 
 
@@ -438,7 +449,7 @@ def gencode_fields():
 
 @case
 def rds_read():
-    x = readRDS(os.path.join(BUILTIN, "GSE227748-Basal-gencodeM38.rds"))
+    x = readRDS(builtin_rds())
     return [x.source, x.TranscriptID[[0, 1, 2, 3, 4, 99999]], x.GeneID[:3], x.TranscriptType[:3], x.NumReads[[0, 1, 2, 99999], :], x.EffectiveLength[[0, 1, 2, 3, 4, 104554]], len(x.TranscriptID)]
 
 
@@ -500,7 +511,7 @@ def baselineTx_set_error():
 @case
 def baselineTx_builtin():
     cache = tempfile.mkdtemp(prefix="cache")
-    shutil.copy(os.path.join(BUILTIN, "GSE227748-Basal-gencodeM38.rds"), cache)
+    shutil.copy(builtin_rds(), cache)
     b = makeBaseline(dist="observed", assembly="mm39", release="M38", cache=cache)
     sub = b.iloc[np.arange(0, len(b), 997)]
     sub.index = [str(i + 1) for i in sub.index]

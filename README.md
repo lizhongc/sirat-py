@@ -42,11 +42,12 @@ Categoricals; `NULL` is `None`. Errors are `ValueError`s with R's messages, and 
 ## Installation
 
 ```sh
-pip install ./SIRAT-py
+pip install sirat
 ```
 
-It needs Python 3.11 or later, NumPy 2, SciPy, pandas 3 and platformdirs. Building needs a C compiler, zlib, meson-python and NumPy 2. It supports Linux and macOS (not Windows). OpenMP is optional; without it the reads
-are simulated on one thread. The built-in salmon quantifications used by `makeBaseline()` are
+It needs Python 3.13 or later, NumPy 2, SciPy, pandas 3 and platformdirs. A wheel is provided for CPython 3.13 on
+Linux x86_64; elsewhere pip builds from source, which needs a C compiler with OpenMP, zlib, meson-python and
+NumPy 2. It supports Linux and macOS (not Windows). The built-in salmon quantifications used by `makeBaseline()` are
 downloaded on first use from `data-raw/baselines` of the R repository and cached.
 
 ## Quick start

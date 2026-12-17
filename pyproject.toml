@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Simulation of sequencing data as counts and FASTQ files (Python port of the R package SIRAT)"
 license = "GPL-3.0-only"
 license-files = ["LICENSE", "COPYRIGHTS", "csrc/rmath/nmath/COPYING"]
-requires-python = ">=3.11"
+requires-python = ">=3.13"
 readme = "README.md"
 authors = [{name = "Lizhong Chen", email = "chen.l@wehi.edu.au"}]
 dependencies = ["numpy>=2.0", "scipy>=1.13", "pandas>=3.0", "platformdirs>=4.0"]
@@ -18,11 +18,16 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Bio-Informatics",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.13",
     "Programming Language :: C",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
 ]
 
 [project.urls]
-Homepage = "https://github.com/lizhongc/SIRAT"
-Issues = "https://github.com/lizhongc/SIRAT/issues"
+Homepage = "https://github.com/lizhongc/sirat-py"
+Source = "https://github.com/lizhongc/sirat-py"
+Issues = "https://github.com/lizhongc/sirat-py/issues"
+
+[tool.pytest.ini_options]
+addopts = "-p no:cacheprovider"

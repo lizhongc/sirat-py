@@ -1,1 +1,0 @@
-option('openmp', type: 'feature', value: 'auto', description: 'OpenMP threads in the read engine (without it, nthreads > 1 runs on one thread)')

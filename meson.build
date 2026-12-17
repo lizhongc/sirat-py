@@ -1,8 +1,8 @@
-project('sirat', 'c', version: '0.1.0', license: 'GPL-3.0-or-later',
+project('sirat', 'c', version: '0.1.0', license: 'GPL-3.0-only',
   default_options: ['c_std=gnu11', 'buildtype=release', 'b_ndebug=if-release'])
 
 py = import('python').find_installation(pure: false)
-omp = dependency('openmp', required: get_option('openmp'))
+omp = dependency('openmp')
 zlib = dependency('zlib')
 numpy = dependency('numpy')
 m = meson.get_compiler('c').find_library('m', required: false)
