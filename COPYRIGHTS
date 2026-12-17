@@ -1,0 +1,26 @@
+sirat, the Python port of the R package SIRAT, is distributed under the GNU General Public License,
+version 3 only (GPL-3.0-only; see LICENSE). Copyright Lizhong Chen.
+
+csrc/core/ is a copy of the C code of the R package SIRAT (Copyright Lizhong Chen, GPL-3) without its R
+entry points; csrc/core/UPSTREAM.md lists the files it was copied from.
+
+csrc/core/xoshiro.c implements xoshiro256** 1.0 and splitmix64 by David Blackman and Sebastiano Vigna,
+dedicated to the public domain, https://prng.di.unimi.it/ .
+
+csrc/rmath/nmath/ is the nmath library of R 4.6.1, Copyright (C) 1995-2024 Ross Ihaka, Robert
+Gentleman, The R Core Team, The R Foundation, Morten Welinder and other authors named in each file,
+distributed under the GNU General Public License, version 2 or later (csrc/rmath/nmath/COPYING); it is
+used here under version 3.
+
+csrc/rmath/rng.c, csrc/rmath/arith.c and csrc/rmath/warn.c follow R 4.6.1 (src/main/RNG.c, its
+sample() and arithmetic rules), Copyright (C) The R Core Team, GPL-2 or later, used here under
+version 3. The Mersenne-Twister generator in rng.c, as in R, is by Makoto Matsumoto and Takuji
+Nishimura.
+
+sirat/data/sysdata.json.gz holds the built-in quality profiles, ATAC-seq presets and gene baselines of
+the R package (aggregate statistics only, no sequences or counts of single genes): the quality
+profiles were estimated from public NextSeq 500/550 (GEO GSE172421), NovaSeq X and NextSeq 2000
+RNA-seq libraries; the ATAC-seq presets from five public ENCODE GM12878 libraries (ENCFF415FEC,
+ENCFF646NWY, ENCFF981FXV, ENCFF962FMH, ENCFF440GRZ); the gene baselines from GEO GSE227748,
+GSE172421, GSE338580 and TCGA kidney normal samples. The built-in salmon quantifications of
+makeBaseline() are downloaded on first use from https://github.com/lizhongc/SIRAT .

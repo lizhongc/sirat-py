@@ -1,0 +1,1 @@
+{"case":"backgroundSequences_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"the shares intronic, intergenic and rRNA must be single numbers >= 0 that add up to less than 1"}

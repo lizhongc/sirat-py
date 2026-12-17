@@ -1,0 +1,1 @@
+{"case":"fraglen_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"No log-normal distribution truncated to [20, 500] has realised mean 100 and sd 400; the closest is mean 110.9 and sd 111.0."}

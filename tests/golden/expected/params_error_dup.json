@@ -1,0 +1,1 @@
+{"case":"params_error_dup","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"duplication.rate must be NULL or numbers strictly between 0 and 1 (NA: no PCR), one or one per group"}

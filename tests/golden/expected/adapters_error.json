@@ -1,0 +1,1 @@
+{"case":"adapters_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"adapter templates may contain only A, C, G, T, N and the placeholders {i7} and {i5}."}

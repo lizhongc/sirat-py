@@ -1,0 +1,1 @@
+{"case":"simCounts_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"composition = \"fixnull\" needs a simAbundance object, which carries the totals S_i"}

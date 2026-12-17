@@ -1,0 +1,1 @@
+{"case":"loadDroplets_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"barcodes must be a character vector of barcodes of one length (A, C, G, T)."}

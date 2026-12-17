@@ -1,0 +1,879 @@
+{
+  "atacSampler.Rd": {
+    "aliases": "atacSampler",
+    "title": "Tables of an ATAC-Seq Simulation Shared by All Samples",
+    "description": "atacSampler prepares the regions of a bulk ATAC-seq simulation on a genome: for every region, the bounds of the Tn5 insertion preference and a Monte Carlo table from which the mean acceptance and the window probabilities of any sample follow. The result is passed to simATAC, once per sample.",
+    "arguments": [
+      {
+        "name": "genome.file",
+        "text": "character string giving the name of a FASTA or gzipped FASTA file of the genome, with one or more chromosomes; record names are cut at the first space, tab or |. A single chromosome, with or without chrM, is enough. Lower-case bases are read as upper case; bases other than A, C, G and T are treated as N."
+      },
+      {
+        "name": "regions",
+        "text": "data frame with columns chr (chromosome names of genome.file) and summit (1-based summit positions), and optionally id (unique region names without spaces, : or ;; default region1, region2, ...). The windows summit - window.width/2 + 1 to summit + window.width/2 must not overlap and must lie on their chromosome; regions on chrM are not allowed."
+      },
+      {
+        "name": "baseline",
+        "text": "NULL, or one value >= 0 per region: the baseline accessibility a_i, from which the log-intensity A_i = \\log_2(10^6 a_i / sum a) of the intensity trend of simATAC is computed. Needed only for intensity.trend."
+      },
+      {
+        "name": "fragment.classes",
+        "text": "the preset of fragment lengths and midpoint offsets; only \"gm12878\" (see Details)."
+      },
+      {
+        "name": "tn5.bias",
+        "text": "NULL (the default, no insertion preference) or \"gm12878\": the Tn5 preference at offsets -6 to 6 of both insertions, measured on GM12878 libraries."
+      },
+      {
+        "name": "window.width",
+        "text": "width of the window of a region (even), in which insertions are counted for the window probabilities and the FRiP; 500 by default, as in the presets."
+      },
+      {
+        "name": "n.proposals",
+        "text": "Monte Carlo proposals per region and fragment class for the mean acceptance and the window probabilities. Their relative error is about sqrt{c/n} with c \\approx 0.8 with the Tn5 preference and 0 without; the error is the same in all samples with the same GC curve, so it acts as a fixed effect of the region."
+      },
+      {
+        "name": "nthreads",
+        "text": "number of threads; the result does not depend on it."
+      }
+    ],
+    "details": "A region fragment of length L whose midpoint lies D bases from the summit z has its insertion centres at x_L = z + D - \\lfloor (L - 8)/2 \\rfloor (0-based) and x_R = x_L + L - 9, and covers bases x_L - 4 to x_R + 4, the ATAC-seq read-end shifts of +4 and -5. The preset \"gm12878\" gives the lengths (20 to 2000 bp) of fragments whose midpoint lies in a window, in four classes (nucleosome-free up to 146 bp, mono-nucleosomal 147-293, di-nucleosomal 294-440, longer), the midpoint offsets D (-249 to 250) of each class, and the lengths of background fragments; it was measured on five public ENCODE GM12878 libraries.\n\nFor each region and each of the four classes, n.proposals fragments are drawn from the presets, and their Tn5 weights, GC fractions and numbers of insertions in the window are accumulated on the GC grid of gc.bias. Since GC weights are interpolated linearly, these 4 x 63 numbers per region give the mean acceptance of each class, the mean acceptance Alpha and the window probabilities P1, P2 of every sample and every GC curve (simATAC); all samples share the same proposals.\n\nThe background is the set of runs of A, C, G and T (of at least 20 bases) on every record other than chrM (or MT). The share of background insertions that fall in windows is estimated by Monte Carlo from 100,000 background fragments drawn as simATAC draws them (length, run, position and the Tn5 weights of both ends), tabulated by GC content so that simATAC can apply its gc.bias; with sequence bias that correlates with the regions, this share differs from the share of the genome that the windows cover.",
+    "value": "An object of class atacSampler, a list with the regions (id, chr, summit), the settings, the Monte Carlo table omega (regions x 4 classes x 3 x 21; about 2 kB per region), the Tn5 bounds ml and mr, the log-intensities A, the background table bg (insertions in windows 0, 1, 2 x 21 GC bins) and the share rho of background insertions in windows without GC bias, the genome records and the length of chrM. It holds no sequence; simATAC reads genome.file again.",
+    "sections": [],
+    "seealso": "simATAC"
+  },
+  "backgroundSequences.Rd": {
+    "aliases": "backgroundSequences",
+    "title": "Build the background sequences for intronic, intergenic and rRNA reads",
+    "description": "Writes the background file that simBulk(background = ) draws intronic, intergenic and rRNA read pairs from, as shares of the library, next to the transcript reads. The file depends on the genome, the annotation and the shares, not on the expression, so it is built once and reused.",
+    "arguments": [
+      {
+        "name": "genome.file",
+        "text": "Genome FASTA, plain or gzipped (e.g. GENCODE's GRCh38.primary_assembly.genome.fa.gz). It is read one sequence at a time."
+      },
+      {
+        "name": "output.file",
+        "text": "The .fa.gz file to write."
+      },
+      {
+        "name": "assembly",
+        "text": "\"hg38\" or \"mm39\": the GENCODE annotation and the 45S unit."
+      },
+      {
+        "name": "release",
+        "text": "GENCODE release of the annotation (e.g. \"50\" or \"M39\"), downloaded to cache on first use. It should be the release of the transcriptome given to simBulk(), whose transcripts the intronic records list."
+      },
+      {
+        "name": "intronic, intergenic, rRNA",
+        "text": "Shares of library.size drawn from the three sources, each >= 0 and adding up to less than 1. They are written in the first line of the file; another mix needs another file."
+      },
+      {
+        "name": "gene.types",
+        "text": "GENCODE gene types whose gene spans make the intronic records."
+      },
+      {
+        "name": "segments, segment.length",
+        "text": "Number and length of the intergenic segments."
+      },
+      {
+        "name": "cache",
+        "text": "Directory of the downloaded annotation and 45S unit."
+      }
+    ],
+    "details": "The first line gives the shares, >#shares intronic=0.05 intergenic=0.002 rRNA=0.004. The records are:\n\nintronic\n          the gene span (pre-mRNA) of every gene of gene.types, on the gene's strand, named intronic.<gene_id>, with the gene name, location and the comma-separated transcripts of the gene in the header. simBulk() gives a gene intronic reads in proportion to the summed expression of these transcripts times the length of the span.\n\nintergenic\n          segments segments of segment.length bases, evenly spaced over the gaps between genes (of any type) of the primary chromosomes (chr1, chr2, ..., chrX, chrY), on the forward strand, named intergenic.<chr>.<start>. Segments with an N (or another non-ACGT letter) are dropped, so the file can hold fewer. They model genomic DNA: simBulk() draws their fragments from both strands, in proportion to length.\n\nrRNA\n          the 45S pre-rRNA unit (18S, 5.8S, 28S and spacers), which no transcriptome holds and the primary assemblies hold only as partial copies: GenBank U13369.1:1-13314 (human) or BK000964.3:1-13403 (mouse), fetched from NCBI once. The other rRNAs (5S, 5.8S, the mitochondrial 12S and 16S) are transcripts of the GENCODE transcriptome, so their reads come with the expression levels.\n\nThe genome sequences are converted to upper case (soft masking removed).\n\nThe shares are of the read pairs drawn from each source, not of the fragments a classification of aligned reads finds: about 56% of the intronic pairs are counted as intronic after alignment (the others touch an exon), and transcript reads alone put about 0.7% of the pairs outside annotated genes.\n\nThe defaults add some realistic noise rather than reproduce a library: they keep the mix of the median source shares of 30 public libraries (intronic 0.13, intergenic 0.005, 45S 0.010; human blood, Nextera and brain, mouse NextSeq) and scale it to about 5.6% of the read pairs, of which Salmon (with the genome as decoys) maps about 95%. The public libraries ranged from 5 to 18% intronic, 0 to 1% intergenic and 0.5 to 4.4% 45S in poly(A) libraries, and 15 to 78% intronic in ribosome-depleted brain libraries.\n\nFor GRCh38 and GENCODE v50 the file holds 1.42 Gb of intronic sequence (20,107 genes; all genes would be about 2.5 Gb), 77 Mb intergenic (1,539 segments; 461 of the 2,000 contained an N) and the 13 kb 45S unit: 422 MB, built in about 6 minutes with a peak of 3.5 GB of memory.",
+    "value": "output.file, invisibly.",
+    "sections": [],
+    "seealso": "simFASTQ(), simBulk()"
+  },
+  "estimateQualityProfile.Rd": {
+    "aliases": ["estimateQualityProfile", "getQualityProfile", "print.qualityProfile"],
+    "title": "Quality Profiles: Built-in or Estimated from Paired FASTQ Files",
+    "description": "estimateQualityProfile estimates a quality profile, as used by simBulk, from the quality strings of real paired-end reads. getQualityProfile returns a built-in profile as an object.",
+    "arguments": [
+      {
+        "name": "fastq1, fastq2",
+        "text": "character strings giving the R1 and R2 FASTQ files (gzipped or not), with the read pairs in the same order."
+      },
+      {
+        "name": "n",
+        "text": "number of read pairs used, a whole number of at least 100, drawn uniformly from the whole files by reservoir sampling with R's random number generator (see set.seed)."
+      },
+      {
+        "name": "name",
+        "text": "name of the profile; for getQualityProfile, one of the bulk profiles \"novaseqx-150\", \"novaseqx-150-nextera\", \"novaseqx-100\", \"novaseq6000-100\", \"nextseq2000-66\" and \"nextseq500-81\", or the droplet profiles \"novaseq-10x\", \"novaseq-10x-v2\", \"novaseq-10x-nuclei\" and \"nextseq-dropseq\" (see simCells)."
+      },
+      {
+        "name": "adapter",
+        "text": "the adapter of the library: \"nextera\", \"truseq\" or a list of two read-through templates (see simBulk). If NULL, it is detected from the sampled R1 reads: the adapter whose first 12 bases occur in more reads; \"nextera\", with a message, if neither occurs, as in adapter-trimmed reads."
+      }
+    ],
+    "details": "Each read is put in a class by quantiles of its mean quality (1, 2.5, 5, 10, 20, 35, 50 and 75 percent), separately for R1 and R2, so that each class holds reads of similar quality; the joint table of the R1 and R2 classes keeps the dependence between mates. Within each class, the quality values along R1 and along R2 are counted as first-order Markov chains: the distribution at the first cycle and the transitions from each cycle to the next, with a pseudo-count of 0.5. The quality values become the states of the chains, in increasing order of quality; binned qualities, as on recent Illumina instruments, give few states. The profile has nominal error rates 10^{-Q/10} and uniform substitutions; the built-in profiles of simBulk were calibrated against the genome instead. The read length of the profile is the longest read in the sample; simBulk writes reads of this length. A profile fixes the read length and the adapter of the simulated reads; its adapter element can be changed, for example to simulate a TruSeq library with the NovaSeq X profile. A profile changed by hand is checked when it is used: its class probabilities, initial distributions, transitions and substitutions must be non-negative and sum to 1, its error rates must be from 0 to 1, and its quality values whole numbers from 0 to 93. Empty lines at the end of a FASTQ file are ignored.",
+    "value": "An object of class qualityProfile, a list with the symbols and quality values of the states, the read length, the class probabilities, the initial distributions and transition matrices of R1 and R2 for each class, the error rates per cycle and state, the substitution matrices and the adapter.",
+    "sections": [],
+    "seealso": "simBulk"
+  },
+  "loadDroplets.Rd": {
+    "aliases": "loadDroplets",
+    "title": "Load Cells into Droplets: Multiplets, Empties and Ambient Molecules",
+    "description": "Builds the droplets \\times transcripts matrix that simCells takes from a pool of cells by simulating the loading of a droplet run: each cell lands in a random droplet, so some droplets hold two or more cells (multiplets) and most hold none (empties); every droplet also receives ambient molecules; and each droplet draws its barcode, so that two droplets can share one. The truth table records, per barcode, the cells and the ambient molecules.",
+    "arguments": [
+      {
+        "name": "molecules",
+        "text": "the pool of cells: a cells \\times transcripts matrix of molecules (dense or sparse) with cell ids as row names, for example from moleculesFromCounts."
+      },
+      {
+        "name": "cells.loaded",
+        "text": "number of cells put into the droplets. Up to nrow(molecules) cells are drawn without replacement; more are drawn with replacement, so that cells recur."
+      },
+      {
+        "name": "droplets",
+        "text": "number of droplets. The cells per droplet are Poisson with mean cells.loaded / droplets. The default, 62,500, gives the multiplet rate of the 10x Chromium loading table, about 0.8% per 1,000 cells recovered."
+      },
+      {
+        "name": "ambient.fraction",
+        "text": "expected share of ambient molecules among all molecules (0 to 0.99). The ambient molecules are ambient.fraction / (1 - ambient.fraction) times the molecules of the loaded cells, spread over the droplets (a Poisson count per droplet) and following the pooled profile of the pool; the count per droplet therefore grows with cells.loaded, as the free mRNA of a suspension grows with its cells. The default, 0.05, matches the fraction of reads in cells of real 10x runs; with 10,000 loaded cells of 5,000 molecules in 62,500 droplets it gives about 40 ambient molecules per droplet. 0 gives no ambient molecules and no empty droplets."
+      },
+      {
+        "name": "barcodes",
+        "text": "NULL for distinct random barcodes of barcode.length bases, or a whitelist (character vector) from which every droplet draws its barcode at random, so that two droplets may share a barcode and their contents merge. Give the full whitelist of the protocol, not the barcodes of a count matrix, or collisions are far too frequent."
+      },
+      {
+        "name": "barcode.length",
+        "text": "length of the random barcodes when barcodes = NULL: 16 (the default) for 10x, 12 for Drop-seq (quality.profile = \"nextseq-dropseq\" in simCells)."
+      },
+      {
+        "name": "labels",
+        "text": "optional cell labels (cell types), one per row of molecules or named by cell id, recorded in the truth table."
+      }
+    ],
+    "details": "A droplet run cannot count cells before they are encapsulated: a droplet takes whatever cells are in its volume of suspension, so the cells per droplet are Poisson and multiplets come with the loading. With mean lambda cells per droplet, the multiplet fraction among occupied droplets is about lambda / 2, and the number of cells recovered about lambda times the droplets; the multiplet rate therefore rises in proportion to the cells recovered, which is the loading table of 10x Genomics, and the default droplets reproduces it. Triplets appear at about lambda^2 / 6.\n\nThe molecules of a multiplet are the sum of its cells' molecules, as the UMI counts of doublets in real data show. Which cell types pair is decided by the composition of the pool, as in the run itself; with labels, the truth table says whether a multiplet is heterotypic.\n\nAmbient molecules are the free mRNA of the suspension, captured by every droplet; empty droplets then hold only ambient molecules, which is what the barcode-rank plot shows below its knee. Their profile is the pooled profile of the cells.\n\nNot simulated: cell aggregates (which make multiplets non-Poisson), unequal capture of the cells in one droplet, and an ambient profile biased towards damaged cell types.",
+    "value": "A list with molecules, a dgCMatrix with one row per barcode (its row names) and the transcripts of the pool as columns, and droplets, a data frame with one row per barcode: barcode, cells (number of cells), cell.ids (their ids, comma-separated), type (\"singlet\", \"multiplet\" or \"empty\"), ambient (ambient molecules), and with labels also labels and heterotypic.",
+    "sections": [],
+    "seealso": "simCells, moleculesFromCounts"
+  },
+  "makeBaseline.Rd": {
+    "aliases": "makeBaseline",
+    "title": "Per-transcript baseline from salmon quant.sf files",
+    "description": "Two stages. Stage 1 gives each gene a share of reads p_g by dist, from the gene counts (salmon NumReads summed by gene and rounded). Stage 2 shares each gene among its kept transcripts in proportion to their reads (libraries pooled; equally if they have none) and converts to a per-molecule abundance, tau_t \\propto p_g \\varphi_t / \\ell_t with \\ell_t the effective length, because simBulk() multiplies the baseline by the effective length. A transcript with effective length 0 (shorter than any fragment) gets baseline 0.\n\nThe FASTA and the GENCODE GTF are read only when the salmon Name lacks the genes or biotypes needed (and the GTF always for set = \"canonical\" or \"MANE\").",
+    "arguments": [
+      {
+        "name": "dir",
+        "text": "One or more directories, each searched recursively for quant.sf files (one per library, salmon's output layout), or paths of quant.sf files, so that the libraries of one condition can be picked. All files must share the same transcripts. NULL (the default) uses the built-in quantification of assembly and release (see Details)."
+      },
+      {
+        "name": "dist",
+        "text": "How the gene abundance is estimated (stage 1): \"EB\" (empirical Bayes, the default), \"observed\" (the salmon counts as they are), \"GT\" (Simple Good-Turing), \"LN2\" (mixture of two log-normals) or \"Zipf\" (power law). See Details."
+      },
+      {
+        "name": "set",
+        "text": "Transcripts kept: \"all\" (all annotated transcripts, i.e. all salmon transcripts), \"protein_coding\" (transcript biotype), \"canonical\" (GENCODE tag Ensembl_canonical) or \"MANE\" (MANE_Select; human only)."
+      },
+      {
+        "name": "assembly, release",
+        "text": "GENCODE assembly key (\"hg38\", the default, or \"mm39\") and release (e.g. \"50\", \"M39\"). With dir = NULL they pick the built-in quantification; release = NULL then means the newest built-in release of the assembly (see Details). They also give the annotation GTF, needed for set = \"canonical\" or \"MANE\" and used as a fallback for genes and biotypes. Downloaded and cached on first use (into cache). They must match the annotation of the salmon index: transcripts are matched by ID including the version. Salmon transcripts missing from the GTF (another release, spike-ins) give a warning; such a transcript is its own gene, is not protein-coding, not canonical and not MANE, and genes that lose their canonical (or MANE) transcript this way are reported. If no salmon transcript is in the GTF, it is an error. Tags can also differ between releases for the same transcript ID, which cannot be detected."
+      },
+      {
+        "name": "fasta",
+        "text": "Transcriptome FASTA, a fallback for genes and biotypes when the salmon Name lacks them."
+      },
+      {
+        "name": "tx2gene",
+        "text": "Data frame (transcript, gene), a fallback for genes."
+      },
+      {
+        "name": "ignore.after.bar",
+        "text": "If TRUE (default), keep only the transcript ID before the first \"|\" in the Name column."
+      },
+      {
+        "name": "cache",
+        "text": "Directory of the cached GTF and built-in quantifications."
+      }
+    ],
+    "details": "The distributions are fitted to the expressed genes (at least one read in any library); genes never seen get a baseline of zero. With several libraries:\n\n        * \"observed\", \"GT\", \"EB\" keep each gene's identity; the gene shares of the libraries are averaged.\n\n        * \"EB\" fits a mixture of two log-normals to the counts of each library as a Poisson compound (the expected count is log-normal mixture distributed and the count is Poisson around it) and draws each gene's expected count from its posterior given its count: well-expressed genes keep their observed abundance, genes with a few reads are drawn from the model.\n\n        * \"LN2\" and \"Zipf\" fit the model to each library, average the fits on the log-proportion scale and draw one value per gene, assigned to the genes at random. A Zipf law fitted to all expressed genes is much too heavy at the top; it is kept for comparison.\n\nA gene keeps its stage-1 share whatever set is; only the split among its transcripts changes.",
+    "value": "At least 2 genes with reads are needed; otherwise the function stops. A data frame with one row per kept transcript and columns TranscriptID, GeneID, Baseline (relative abundance on the TPM scale, summing to one) and EffectiveLength (mean over libraries), to pass to simTPM().",
+    "sections": [
+      {
+        "title": "Built-in quantification",
+        "text": "With dir = NULL the baseline comes from a built-in salmon quantification, chosen by assembly and release:\n\n        * \"hg38\", releases \"48\", \"49\" and \"50\" (the default): the H1975 lung adenocarcinoma cell line of GEO series GSE172421 (libraries SRR14286057, SRR14286058 and SRR14286059; paired-end, reverse stranded, about 30 million fragments each), salmon 2.3.1. The quality profile \"nextseq500-81\" was estimated from libraries of the same series.\n\n        * \"mm39\", releases \"M38\" and \"M39\" (the default): the basal mammary epithelial cells of GEO series GSE227748 (libraries SRR23919851, SRR23919852 and SRR23919853; paired-end, unstranded, about 65 million fragments each), salmon 2.3.4.\n\nThe quantifications are not installed with the package: the one chosen is downloaded on first use from the folder data-raw/baselines of <https://github.com/lizhongc/SIRAT> (1.5 to 2.6 MB each) into cache, its md5 checksum is checked, and later calls read it from there. Each is the same libraries quantified against the GENCODE transcriptome of that release, and holds the transcripts with at least one read in any library (e.g. 181,852 of 517,038 for human release 49), with their reads in each library and their mean effective length. A simulation from it needs the transcript FASTA of the same release (e.g. gencode.v50.transcripts.fa.gz) for simFASTQ(); for set = \"canonical\" or \"MANE\" the GTF of the same release is used."
+      }
+    ],
+    "seealso": "simTPM()"
+  },
+  "makeDesign.Rd": {
+    "aliases": "makeDesign",
+    "title": "Draw the differential design of a simulation",
+    "description": "Chooses which genes change in each non-reference group, and how. The levels are drawn independently, as simAbundance does, so a gene can be DTE in one group and unchanged in another. Within a level, the cases are filled in the order of names(de): round(prop * E) genes, with E the number of genes eligible for the case, are drawn from the eligible genes not yet used in that level. Asking for more genes than are left is an error. A usage case (DTU, DTUswap) acts on the reference after the centring of the expression effects of the gene in the other levels (see simTPM); a row that would change nothing there (for example a DTUswap of two isoforms made equal) gets another gene, drawn from the eligible genes not yet used in that level. A design without such rows is unchanged by this step.",
+    "arguments": [
+      {
+        "name": "baseline",
+        "text": "Baseline data frame (TranscriptID, GeneID, Baseline), as for simTPM()."
+      },
+      {
+        "name": "group",
+        "text": "Factor (or vector) of sample groups; the first level is the reference."
+      },
+      {
+        "name": "de",
+        "text": "A list with one element per case, each a list with prop proportion of the genes eligible for the case that take it, in [0, 1]; lfc size of the log2 effect (default 1); dist distribution of the effect (default \"null\"): \"null\" \\pmlfc with equal probability, \"uniform\" U(-lfc, lfc), \"normal\" N(0, \\mathrm{sd} = \\mathrm{lfc}). list() gives an empty design."
+      }
+    ],
+    "details": "With B_t the baseline of the transcripts of a gene and l the log2 effect, the built-in cases are (caseNames() lists them)\n\nDTE\n          every isoform is multiplied by 2^l: the gene changes, the isoform usage does not. Eligible: an expressed gene.\n\nDTU\n          for a random expressed isoform a with usage u_a, the odds of the usage are multiplied by 2^l, u_a' = u_a 2^l / (1 - u_a + u_a 2^l), and the other isoforms are rescaled to share 1 - u_a': the usage changes, the gene total does not. Eligible: at least two expressed isoforms.\n\nDTUswap\n          the two most abundant isoforms a and b swap their abundances: the usage changes, the gene total does not. The effect is not drawn; lfc is the implied \\log_2(B_b / B_a), the change of a (lfc and dist of the spec are ignored), and isoform is \"<a>;<b>\". Eligible: the two most abundant isoforms are expressed and differ. In the default de, DTU and DTUswap share the DTU proportion (0.025 each).\n\nDTEDTU\n          a random expressed isoform a is multiplied by 2^l: both the gene total and the usage change. Eligible: at least two expressed isoforms.\n\nFurther cases can be added with registerCase().",
+    "value": "A data frame with one row per differential gene and non-reference level: GeneID, level, case, lfc, and isoform (the TranscriptIDs the case acts on, joined by \";\"; NA for DTE).",
+    "sections": [],
+    "seealso": "simTPM(), registerCase()"
+  },
+  "moleculesFromCounts.Rd": {
+    "aliases": "moleculesFromCounts",
+    "title": "Molecules per Cell and Transcript from a Count Matrix",
+    "description": "Builds the cells \\times transcripts matrix of captured molecules that simCells takes from a cells \\times genes count matrix, as a counting pipeline returns it, by placing each gene's molecules on one of its transcripts.",
+    "arguments": [
+      {
+        "name": "counts",
+        "text": "matrix (dense or sparse, of any class of the Matrix package) of UMI counts, one row per cell with the cell barcode as row name and one column per gene with the gene id as column name."
+      },
+      {
+        "name": "tx2gene",
+        "text": "character vector of gene ids named by transcript ids, covering the transcripts of the FASTA file that will be simulated from."
+      },
+      {
+        "name": "canonical",
+        "text": "optional character vector of transcript ids, one per gene (for example the transcripts tagged Ensembl_canonical in a GENCODE or Ensembl GTF); a gene's molecules go to its canonical transcript when it is in tx2gene, otherwise to the first transcript of the gene in tx2gene."
+      }
+    ],
+    "details": "Droplet reads sit within a few hundred bases of the transcript's 3' end, so which isoform carries a gene's molecules matters only through where that isoform ends; isoforms that share a 3' end give the same reads. The canonical transcript is the recommended choice: the longest isoform tends to have the longest 3' UTR, whose annotated end often lies beyond the poly(A) site in use. Genes with several poly(A) sites in use can be given several columns by building the matrix by hand.",
+    "value": "A dgCMatrix with the cells as rows and the chosen transcripts as columns, in the order of the genes of counts.",
+    "sections": [],
+    "seealso": "simCells"
+  },
+  "registerCase.Rd": {
+    "aliases": ["registerCase", "caseNames"],
+    "title": "Register a differential case",
+    "description": "The design of makeDesign() draws genes for each case of a registry. Four cases are built in (\"DTE\", \"DTU\", \"DTUswap\", \"DTEDTU\"); registerCase() adds custom ones, which then work anywhere a built-in does.",
+    "arguments": [
+      {
+        "name": "name",
+        "text": "Case name (a single string, not \"Null\"). Use it in the de argument of makeDesign() and simTPM(). Registering an existing name replaces it."
+      },
+      {
+        "name": "eligible",
+        "text": "Function function(B) of a gene's baseline vector B (its transcripts) returning TRUE if the gene can take the case."
+      },
+      {
+        "name": "effect",
+        "text": "Function function(B, lfc, a) returning the gene's abundances in the changed group, given the log2 effect lfc and the index a of the isoform the case acts on (NA for a whole-gene case)."
+      },
+      {
+        "name": "isoform",
+        "text": "NULL for a whole-gene case, or a function function(B) returning the indices of the isoforms to act on (one or more; stored in a design as their TranscriptIDs joined by \";\")."
+      },
+      {
+        "name": "size",
+        "text": "NULL (the log2 effect is drawn from the lfc and dist of the spec), or a function function(B, a) returning the log2 effect implied by the isoforms a, for a case whose size is fixed by the baseline (as \"DTUswap\")."
+      },
+      {
+        "name": "centre",
+        "text": "TRUE for an expression case, whose effect(B, lfc, a) / B is a factor per transcript: simTPM() centres each transcript's log2 effects on the midpoint of their range across the groups (as \"DTE\" and \"DTEDTU\"). FALSE (the default) for a usage case: the effect acts on the gene's reference-group abundances (as \"DTU\" and \"DTUswap\")."
+      }
+    ],
+    "details": null,
+    "value": "registerCase() returns the name, invisibly. caseNames() returns a character vector of the registered case names.",
+    "sections": [],
+    "seealso": "makeDesign(), simTPM()"
+  },
+  "scanFasta.Rd": {
+    "aliases": "scanFasta",
+    "title": "Summarise the Sequences in a FASTA File",
+    "description": "scanFasta returns the names and lengths of the sequences in a FASTA or gzipped FASTA file, and flags sequences that repeat an earlier one.",
+    "arguments": [
+      {
+        "name": "transcript.file",
+        "text": "character string giving the name of a FASTA or gzipped FASTA file."
+      },
+      {
+        "name": "simplify.transcript.names",
+        "text": "logical; if TRUE, names are cut at the first space, tab or |. Trailing spaces and tabs are always removed from names, and a header starting with # is an ordinary record."
+      }
+    ],
+    "details": "Sequences are read as by simBulk (upper case, U as T, other letters than A, C, G, T, N as N, characters that are not letters dropped) before they are compared, so sequences that differ only in case are duplicates. Carriage returns, blank lines and a missing final newline are accepted, and lines may have any length. simBulk uses the same reader. A message reports the number of repeated sequences; suppressMessages silences it.",
+    "value": "A data frame with one row per sequence and columns\n\n  TranscriptID  character  sequence name\n  Length        integer    sequence length\n  Occurrence    integer    number of sequences in the file identical to this one, including itself\n  Duplicated    logical    is the sequence a repeat of an earlier one?\n\nSelecting rows with Duplicated == FALSE keeps one copy of every distinct sequence.",
+    "sections": [],
+    "seealso": "simBulk"
+  },
+  "simAbundance.Rd": {
+    "aliases": "simAbundance",
+    "title": "Abundance Matrix for a Group Design with Batch Effects",
+    "description": "Builds the matrix of expected proportions a_{gi} \\propto p_g 2^{beta_{g,c(i)} + gamma_{g,b(i)}}, with every column rescaled to sum to 1, from Good-Turing baseline proportions p_g, log2 fold changes beta drawn relative to the first group and, if batch is given, log2 batch effects gamma drawn relative to the first batch, both centred over the levels by default (effects). Group and batch effects add on the log2 scale, so the fold changes between groups are the same in every batch. The result is the main input of simCounts.",
+    "arguments": [
+      {
+        "name": "group",
+        "text": "factor or vector of group labels, one per sample; unused factor levels are dropped (also for batch)."
+      },
+      {
+        "name": "ngenes",
+        "text": "number of genes G; NULL (default) uses the number of reference genes of baseline (34794 for H1975, 34544 for basal, 19785 for kidney, 34154 for soleus, the G element of a quantile list). Expected counts are p_g N_i with sum_g p_g = 1, so a smaller ngenes than the reference raises every gene's expected count by about the ratio of the two and gives fewer zeros than the reference data."
+      },
+      {
+        "name": "baseline",
+        "text": "NULL or \"basal\" (default: built-in Good-Turing quantiles of three sorted mouse mammary basal-cell libraries of GSE227748, salmon against GENCODE vM39 summarized to genes, all 34544 genes with a non-zero count), \"H1975\" (three H1975 lung adenocarcinoma cell-line libraries of GSE172421, salmon against GENCODE v50 summarized to genes, all 34794 genes with a non-zero count), \"kidney\" (70 TCGA kidney normal samples of the SimSeq package, all 19785 genes with a non-zero count), \"soleus\" (eight soleus libraries of GSE338580 from 28-month-old male C57BL/6 control mice, one per animal, salmon against GENCODE vM39 summarized to genes, all 34154 genes with a non-zero count; a muscle profile in which the 100 most abundant genes, many of them mitochondrial, take about half of the reads), list(qgrid, qprop, G): the quantile function of pooled Good-Turing proportions of reference libraries, qprop at probabilities qgrid in [0, 1], with G the number of reference genes; or numeric proportions of length G."
+      },
+      {
+        "name": "de",
+        "text": "list(prop, lfc, dist), or a G x nlevels(group) matrix of log2 fold changes. Each group after the first is compared with the first: round(prop * G) genes, chosen at random and independently for each group, get a log2 fold change drawn by dist: \"null\", +lfc or -lfc with equal probability; \"uniform\", uniform on (-lfc, lfc); \"normal\", normal with mean 0 and standard deviation lfc (lfc positive); prop and lfc may each have one value per group after the first, named by group level (in any order) or in level order, while dist is one family used for every group, e.g. de = list(prop = c(B = 0.1, C = 0.05), lfc = c(B = 1, C = 2))."
+      },
+      {
+        "name": "batch",
+        "text": "factor or vector of batch labels, one per sample, or NULL for no batch effect. It may be balanced with, partly confounded with or identical to group."
+      },
+      {
+        "name": "effects",
+        "text": "\"centred\" (default): each gene's effects are centred on the midpoint of their range across levels, (max + min)/2 (for two groups -beta/2 and +beta/2; for a gene DE in one of three groups -beta/2, +beta/2, -beta/2), so up- and down-regulated genes have the same average abundance and the composition effect is near zero. \"reference\": the first group (and batch) is at the baseline and the effects are put on the other levels, as in the published voom design, so an up-regulated gene has a higher average abundance than a down-regulated one; with sparse counts this makes filterByExpr keep mostly up-regulated DE genes. Contrasts between levels are the same under both; a user matrix in de or be is centred too under \"centred\". The stored lfc and blfc are the effects as applied."
+      },
+      {
+        "name": "be",
+        "text": "batch effects: list(prop, lfc, dist) drawn as for de with each batch after the first compared with the first, or a G x nlevels(batch) matrix of log2 effects; as for de, the list values may be given per batch after the first. The default shifts 20% of the genes by N(0, 1) per batch."
+      }
+    ],
+    "details": null,
+    "value": "A list of class \"simAbundance\": abundance (G x n, columns sum to 1), group, lfc (G x groups), batch and blfc (G x batches; both NULL without batch), baseline, lfcVsFirst (G x (groups - 1): the log2 fold change of each later group against the first, as drawn, so not affected by centring), deVsFirst (lfcVsFirst != 0, the truth for each comparison with the first group) and size, the normalizing totals S_i = sum_g p_g 2^{beta_{g,c(i)} + gamma_{g,b(i)}} used by simCounts(composition = \"fixnull\").",
+    "sections": [],
+    "seealso": null
+  },
+  "simATAC.Rd": {
+    "aliases": "simATAC",
+    "title": "Generate Simulated Paired-End Bulk ATAC-Seq Reads",
+    "description": "simATAC generates the paired-end reads of one bulk ATAC-seq sample, in two gzipped FASTQ files (R1 and R2), from the regions of an atacSampler and their accessibilities in the sample. Library molecules, PCR, duplicates, quality profiles, sequencing errors, read-through, read names and output are those of simBulk.",
+    "arguments": [
+      {
+        "name": "sampler",
+        "text": "the result of atacSampler."
+      },
+      {
+        "name": "accessibility",
+        "text": "numeric vector, one value a_{ij} >= 0 per region of sampler: the accessibility of the regions in this sample, including its biological variation; simATAC adds only technical variation. Missing values are set to zero."
+      },
+      {
+        "name": "output.prefix",
+        "text": "directory and start of the names of the output files, as in simBulk."
+      },
+      {
+        "name": "library.size",
+        "text": "number of read pairs, at most 999,999,999."
+      },
+      {
+        "name": "frip",
+        "text": "expected fraction of the nuclear insertions that fall in the windows of the regions (FRiP); it sets the share of region fragments among the nuclear fragments. It must lie between the FRiP of background alone and of regions alone (see Details); GM12878 libraries had 0.35 to 0.51."
+      },
+      {
+        "name": "mito.fraction",
+        "text": "fraction of fragments from chrM (0 by default; GM12878 libraries had 0.10 to 0.14). Must be 0 if the genome has no chrM (or MT) record."
+      },
+      {
+        "name": "gc.bias",
+        "text": "NULL (the default, no GC effect), \"gm12878\", or 21 positive weights for fragments with GC content 0, 0.05, ..., 1, interpolated linearly; only their ratios matter. The preset was measured on GM12878 background fragments relative to the Tn5 preference, so it is meant to be used with tn5.bias = \"gm12878\" in atacSampler."
+      },
+      {
+        "name": "intensity.trend",
+        "text": "NULL (the default), or a slope s: the regions are weighted by 2^{s (A_i - \\bar A)}, with A_i the log-intensity of the baseline of atacSampler. Per-sample slopes in published data sets had standard deviations of 0.008 (technical replicates) to 0.16."
+      },
+      {
+        "name": "quality.profile",
+        "text": "a bulk quality profile with the Nextera adapter; \"novaseqx-150-nextera\" by default."
+      },
+      {
+        "name": "simulate.sequencing.error, duplication.rate, pcr.cycles, pcr.efficiency, pcr.efficiency.sd, pcr.error.rate, optical.duplication.rate, adapter.dimer.rate, read.names, illumina.header, read.order, molecule.table, compress.level, nthreads",
+        "text": "as in simBulk. ATAC-seq libraries are unstranded and have no UMIs."
+      },
+      {
+        "name": "truth.in.read.names",
+        "text": "logical; if TRUE, the chromosome, positions, fragment length, source (the region id, background or chrM) and class (1 nucleosome-free, 2 mono-, 3 di-nucleosomal, 4 longer) of each read are written into its name: @R<number>:<chr>:<p1>:<p2>:<length>:<source>:<class>, or src= and cls= fields in Illumina names."
+      }
+    ],
+    "details": "Each fragment comes from chrM with probability mito.fraction; otherwise from a region with probability pi^{sig}, else from the background. A region is chosen with probability proportional to a_{ij} 2^{s(A_i - \\bar A)} \\baralpha_{ij}; its fragment has a class, a length of that class and a midpoint offset from the presets of the sampler. Acceptance (below) favours some classes, for example GC-rich nucleosome-free fragments at the summit, so the classes are proposed with shares that undo this: the accepted region fragments have the class shares of the preset for every GC curve and accessibility, up to the Monte Carlo error of the tables of atacSampler (see n.proposals). Background and chrM fragments have a background length and a uniform position. A fragment is then kept with probability proportional to its Tn5 weight at both ends (with tn5.bias) and its GC weight (with gc.bias), and otherwise redrawn within the same source, so the sources keep their shares.\n\n\\baralpha_{ij} (Alpha) is the mean acceptance of region i in this sample, and P_1, P_2 are the probabilities that an accepted fragment of the region places one or two insertions in its window. With \\bar k the mean of P_1 + 2P_2 over the regions and rho the share of background insertions in windows (estimated by atacSampler from background fragments drawn as here, so with the Tn5 and GC acceptance of this sample), the expected FRiP is pi^{sig} \\bar k/2 + (1 - pi^{sig})rho, which gives pi^{sig} from frip. A fragment can also reach the window of a neighbouring region, so the FRiP of the library is slightly larger when regions are close.\n\nThe insertion counts of region i are then compound Poisson with counting unit c = (P_1 + 4P_2)/(P_1 + 2P_2) for a given accessibility, before duplicates, when the number of read pairs is Poisson. At the fixed library.size, with q the probability that a read pair comes from region i and m = P_1 + 2P_2, the variance-to-mean ratio is c - qm, close to c for a region with a small share of the library; insertions from the background and from neighbouring regions come on top.",
+    "value": "A data frame with one row per region: RegionID, NFragments (read pairs from the region, duplicates and optical copies included), Accessibility, Alpha, P1, P2 and c, and NOptical, NMolecules and NObserved as in simBulk when optical duplicates or library molecules are simulated. Attributes: background and chrM (read pairs from these sources), adapter.dimers, pi.sig and, with molecules, library.complexity. The molecule table has two more columns, source and class.",
+    "sections": [],
+    "seealso": "atacSampler, simBulk"
+  },
+  "simBulk.Rd": {
+    "aliases": "simBulk",
+    "title": "Generate Simulated Paired-End Reads from a Set of Transcripts",
+    "description": "simBulk generates simulated paired-end RNA-seq reads, in two gzipped FASTQ files (R1 and R2), from a set of transcript sequences with given expression levels. The argument names follow simReads in the Rsubread package; the model and the engine are this package's own.",
+    "arguments": [
+      {
+        "name": "transcript.file",
+        "text": "character string giving the name of a FASTA or gzipped FASTA file of transcript sequences. Transcript names must be unique. Lines may have any length. Bases are read in upper case, U as T and any other letter than A, C, G, T, N (IUPAC codes) as N; characters that are not letters, such as gaps, are dropped."
+      },
+      {
+        "name": "expression.levels",
+        "text": "numeric vector of relative expression levels, one per transcript in the order of transcript.file, or named by the transcript names of transcript.file in any order (the file is then read once more to match them). Missing values are set to zero; negative values are not allowed and at least one value must be positive. These are the expression levels of one sample, including its biological variation: simBulk adds only technical variation, so replicates should be simulated from different expression vectors."
+      },
+      {
+        "name": "output.prefix",
+        "text": "character string giving the directory and the start of the names of the output files: <output.prefix>_R1.fastq.gz and <output.prefix>_R2.fastq.gz, and <output.prefix>_I1.fastq.gz for UMIs in an index read and <output.prefix>_molecules.tsv.gz for the molecule table. For example, \"sim/sample1\" writes sim/sample1_R1.fastq.gz. The directory must exist; existing files are overwritten. The files are written as <name>.<pid>.part (<pid>: the process id) and renamed one by one when the run is complete, so a run that fails or is interrupted leaves earlier files of the same names unchanged; only a failure of the renaming itself (for example a file locked by another program) can leave some files replaced and others not. Do not run two simulations with the same output names at the same time."
+      },
+      {
+        "name": "library.size",
+        "text": "number of read pairs (fragments) to generate, at most 999,999,999."
+      },
+      {
+        "name": "quality.profile",
+        "text": "a built-in quality profile, \"novaseqx-150\" (NovaSeq X, 2 x 150 bp, TruSeq adapter, the default), \"novaseqx-150-nextera\" (NovaSeq X, 2 x 150 bp, Nextera adapter), \"novaseqx-100\" (NovaSeq X, 2 x 100 bp, TruSeq adapter), \"novaseq6000-100\" (NovaSeq 6000, 2 x 100 bp, TruSeq adapter), \"nextseq2000-66\" (NextSeq 1000/2000, 2 x 66 bp, TruSeq adapter) or \"nextseq500-81\" (NextSeq 500, 2 x 81 bp, TruSeq adapter), or a profile object from getQualityProfile or estimateQualityProfile; the droplet profiles of simCells are not accepted. The profile fixes the read length and, unless adapter replaces it, the adapter. See Details."
+      },
+      {
+        "name": "simulate.sequencing.error",
+        "text": "logical; if TRUE, quality strings and substitution errors are simulated from quality.profile; if FALSE, reads have no errors and every quality is H."
+      },
+      {
+        "name": "strandedness",
+        "text": "a number s in [-1, 1]: R1 comes from the transcript (sense) strand with probability (1 + s)/2 and from the opposite strand otherwise, so 1 is a stranded library with R1 sense (featureCounts strandSpecific = 1, Salmon ISF), -1 an inversely stranded library such as dUTP (featureCounts 2, Salmon ISR), and 0 an unstranded library. Values in between give a fraction (1 - |s|)/2 of read pairs in the wrong orientation. R2 always comes from the strand opposite to R1. See Details for library molecules."
+      },
+      {
+        "name": "fragment.length",
+        "text": "preset of the fragment-length distribution: \"short\" (the default; mean 180, standard deviation 70, at most 500), \"medium\" (250, 85, at most 1000) or \"long\" (300, 105, at most 1000). See Details."
+      },
+      {
+        "name": "fragment.length.min",
+        "text": "minimum fragment length, at least 1. Fragments shorter than the reads give reads that run into the adapter (see Details)."
+      },
+      {
+        "name": "fragment.length.max",
+        "text": "maximum fragment length. NULL (the default) takes the maximum of the fragment.length preset."
+      },
+      {
+        "name": "fragment.length.mean",
+        "text": "mean of the simulated fragment lengths. The parameters of the log-normal or gamma distribution are solved numerically so that the discretised and truncated distribution on [fragment.length.min, fragment.length.max] has mean fragment.length.mean and standard deviation fragment.length.sd, as measured in real data. These are the moments of the simulated lengths when the transcripts are longer than fragment.length.max; fragments of shorter transcripts are redrawn below their transcript length (see Details), which lowers the mean of the library slightly. An error reports the closest achievable values if no distribution of the chosen family on [fragment.length.min, fragment.length.max] has these moments. NULL (the default) takes the mean of the fragment.length preset."
+      },
+      {
+        "name": "fragment.length.sd",
+        "text": "standard deviation of the simulated fragment lengths, in the same sense as fragment.length.mean. NULL (the default) takes the standard deviation of the fragment.length preset."
+      },
+      {
+        "name": "fragment.length.family",
+        "text": "shape of the fragment-length distribution: \"lognormal\" (the default) or \"gamma\". In six human paired-end libraries the log-normal fitted the observed lengths clearly better than the gamma."
+      },
+      {
+        "name": "degradation.rate",
+        "text": "RNA degradation rate delta per kb (0, the default, means none). A fragment whose start is d bases from the 3' end of its transcript is kept with weight e^{-delta d/1000}, so coverage rises towards the 3' end. Six human poly(A) libraries with good RNA gave about 0.04 to 0.06; degraded RNA has larger values. At most 100, and degradation.rate * fragment.length.min at most 700000 (otherwise even the shortest fragments are kept with weight below e^{-700})."
+      },
+      {
+        "name": "gc.bias",
+        "text": "NULL (the default, no GC bias), a preset, \"mild\" or \"strong\", or 21 positive weights for fragments with GC content 0, 0.05, ..., 1, interpolated linearly in between; only their ratios matter. See Details."
+      },
+      {
+        "name": "duplication.rate",
+        "text": "expected fraction of read pairs that are duplicates, 1 - D/N with D the number of distinct molecules read. The library complexity (number of unique molecules before PCR) that gives this rate under the PCR settings is computed, PCR amplification is simulated and the library.size read pairs are drawn from the amplified molecules, so molecules can be read more than once. If not given (the default), every read pair comes from its own molecule."
+      },
+      {
+        "name": "pcr.cycles",
+        "text": "number of PCR cycles (0 to 30). Like pcr.efficiency, pcr.efficiency.sd and pcr.error.rate, it is used only with duplication.rate: without it there is no PCR."
+      },
+      {
+        "name": "pcr.efficiency",
+        "text": "probability that a copy is duplicated in a PCR cycle; the mean efficiency if pcr.efficiency.sd > 0."
+      },
+      {
+        "name": "pcr.efficiency.sd",
+        "text": "standard deviation of the PCR efficiency between molecules; if positive, each molecule's efficiency is drawn from a Beta distribution with this mean and standard deviation."
+      },
+      {
+        "name": "pcr.error.rate",
+        "text": "probability that a base is substituted when a copy is made in PCR; errors are inherited by later copies, in the fragment and in the UMI."
+      },
+      {
+        "name": "umi.length",
+        "text": "length of the unique molecular identifier (0 to 32); 0 means no UMI. Each molecule gets a random UMI before PCR, so its duplicates share it."
+      },
+      {
+        "name": "umi.location",
+        "text": "where the UMI is written: \"I1\", a separate index read file <output.prefix>_I1.fastq.gz; \"R1\" or \"R2\", inline at the start of that read, followed by umi.spacer and then the insert, so the read length stays that of the profile; \"header\", appended to the read name as _<UMI>, the format written by umi_tools extract. UMIs in the index read and the header carry sequencing errors drawn like those of the reads."
+      },
+      {
+        "name": "umi.spacer",
+        "text": "bases (A, C, G, T, N) written after an inline UMI."
+      },
+      {
+        "name": "optical.duplication.rate",
+        "text": "expected fraction of read pairs that are optical duplicates (0 to 0.5; default 0). Each read pair is, with this probability, a copy of the cluster just before it, written in the neighbouring well; see Details."
+      },
+      {
+        "name": "adapter.dimer.rate",
+        "text": "fraction of read pairs that are adapter dimers, with no insert (0 to 0.5; default 0). Five NovaSeq X libraries had 0.008 to 0.027."
+      },
+      {
+        "name": "adapter",
+        "text": "the adapter of the read-through of short inserts and of adapter dimers: \"profile\" (the default), the adapter of quality.profile; \"truseq\" or \"nextera\" replaces it, for any profile."
+      },
+      {
+        "name": "background",
+        "text": "NULL (the default: reads from the transcripts only), or the path of a background FASTA file (plain or gzipped) from which a part of the read pairs is drawn: intronic, intergenic and rRNA fragments, with the shares given in the file (see Details). backgroundSequences() builds such a file from a genome and a GTF."
+      },
+      {
+        "name": "read.names",
+        "text": "\"simple\" (the default) for names R<number>, or \"illumina\" for Illumina (Casava 1.8) names with lane, tile and well coordinates; see Details."
+      },
+      {
+        "name": "illumina.header",
+        "text": "list of settings for Illumina names, with any of instrument (default \"SIRAT\"), run (1), flowcell (\"FC00001\"), index (\"1\"; the sample index written in the comment, e.g. \"ACGTACGT+TTGCAAGC\") and lanes (1, at most 8)."
+      },
+      {
+        "name": "truth.in.read.names",
+        "text": "logical; if TRUE, the true transcript and position of each read are written into its name."
+      },
+      {
+        "name": "simplify.transcript.names",
+        "text": "logical; if TRUE, transcript names are cut at the first space, tab or |. Trailing spaces and tabs are always removed from names."
+      },
+      {
+        "name": "read.order",
+        "text": "\"chunk\" (default) shuffles the read pairs within chunks of about 16384 read pairs, which is fast but keeps the duplicates of a molecule close together in the files; \"global\" shuffles all read pairs through temporary files in tempdir(), so that any part of the files is a random subsample; its memory use does not grow with the library size, but it takes longer and needs temporary disk space about the size of the uncompressed reads. \"global\" always simulates library molecules (see Details), so it gives the same read pairs as \"chunk\" when molecules are simulated anyway; otherwise its read pairs follow the same distribution but are not the same."
+      },
+      {
+        "name": "molecule.table",
+        "text": "logical; if TRUE, writes <output.prefix>_molecules.tsv.gz with one row per molecule (see Value)."
+      },
+      {
+        "name": "compress.level",
+        "text": "gzip compression level from 0 (no compression) to 9. Level 1 (the default) is several times faster than the usual gzip level 6 and gives slightly larger files; most of the run time is compression."
+      },
+      {
+        "name": "nthreads",
+        "text": "number of threads, reduced to the number of processors and to the OpenMP thread limit (environment variable OMP_THREAD_LIMIT) when larger. Without OpenMP, one thread is used. The output does not depend on nthreads."
+      }
+    ],
+    "details": "The method is described in detail in the accompanying report. For each fragment, independently:\n\n        * a transcript is drawn with probability proportional to e_i \\tilde L_i, where e_i is the expression level and \\tilde L_i = L_i - E(F \\mid F <= \\min(L_i, M)) + 1 is the effective length: the transcript length minus the mean length of the fragments that fit in it, plus 1, as in RSEM, kallisto and Salmon. Counts divided by \\tilde L_i therefore estimate the expression levels. The fragment counts are multinomial, and transcripts shorter than m = fragment.length.min get no reads;\n\n        * the fragment length is drawn from a log-normal (default) or gamma distribution with the given mean and standard deviation, discretised and truncated to [fragment.length.min, fragment.length.max]; a fragment longer than its transcript is redrawn from the distribution truncated at the transcript length. Real libraries are often more right-skewed than a gamma distribution with the same mean and standard deviation can be, and somewhat more than a log-normal, which is therefore the default;\n\n        * the start position is uniform on 1, ..., L - F + 1, so every position of the transcript can start or end a fragment with the same probability;\n\n        * R1 and R2 are taken from the two ends of the fragment, in opposite orientations; reverse-strand reads are reverse complemented;\n\n        * with sequencing errors, each read gets a quality string from the quality profile, and bases are replaced with the error probability of their cycle and quality (see below).\n\nFragment length is a property of the library preparation, not of the sequencer, so it is set apart from the quality profile. The presets of fragment.length come from the fragment-length distributions that Salmon estimated from adapter-trimmed reads of ten RNA-seq datasets (human and mouse; NextSeq 500, NextSeq 2000, NovaSeq 6000 and NovaSeq X), whose library means fall into three groups: \"short\" (means 176 to 208 in four datasets; about 40% of the inserts shorter than 150 bp), \"medium\" (239 to 267, three datasets) and \"long\" (290 to 304, three datasets, with a few percent of fragments longer than 500). A given fragment.length.mean, fragment.length.sd or fragment.length.max replaces only its own part of the preset.\n\nFragments are drawn independently, so the reads are in random order and the first reads of a file are a random subsample.\n\nRandom numbers come from the xoshiro256** generator (Blackman and Vigna), seeded from R's random number stream, so set.seed makes the output reproducible. Fragments are processed in chunks of 16384; chunk c uses its own stream (the seeded state advanced by c jumps of 2^{128} steps). Chunks are simulated and compressed in parallel with OpenMP and written in order, each as a separate gzip member; files made of several gzip members are valid gzip files. For the same seed, the files and the counts are identical for any nthreads.\n\n_Quality strings and sequencing errors._ Quality strings come from a quality profile: each read pair belongs to a class of clusters of similar quality, drawn from the class frequencies, and within the class the quality values along R1 and along R2 follow first-order Markov chains, with a distribution for the first cycle and a transition matrix for each later cycle. The shared class makes good and poor clusters persist along a read and between mates, as in real data. Each base is then substituted with the error probability of its quality value and cycle; for the built-in profiles these probabilities were calibrated against the genome rather than taken from the nominal 10^{-Q/10}, and the new base comes from a substitution matrix per mate. A UMI read uses the R1 chain of the read pair's class. The built-in profiles were estimated from public read pairs, equally from each source: \"novaseqx-150\" from six human whole-blood poly-A RNA-seq libraries of three NovaSeq X runs (BioProject PRJNA1463078; quality values Q2, 12, 24, 40), \"novaseqx-150-nextera\" from six human Nextera RNA-seq libraries of one NovaSeq X run (BioProject PRJNA1142858; the same quality values), \"novaseqx-100\" from six human RNA-seq libraries of two NovaSeq X runs and \"novaseq6000-100\" from six libraries of three NovaSeq 6000 runs of the same study, BioProject PRJNA1391459 (Q2, 12, 24, 40 and Q2, 11, 25, 37), \"nextseq2000-66\" from six mouse RNA-seq libraries of two NextSeq 2000 runs (BioProjects PRJNA1211682 and PRJNA1016038; Q2, 12, 26, 34, the standard NextSeq 2000 quality table) and \"nextseq500-81\" from six human NextSeq 500 libraries of GEO series GSE172421 (Q2, 14, 21, 27, 32, 36). Their error rates were measured on reads aligned to the genome (GRCh38 or GRCm39) at positions that are not variants, and corrected for the errors that alignment hides (by simulating, aligning and measuring again); high-quality values err two to five times more often than their nominal rate.\n\n_Coverage bias._ With degradation.rate or gc.bias, the start of a fragment of length f is drawn with probability proportional to w(s, f) = e^{-delta d}\\,w_{GC}, where d is the distance from the start to the 3' end and w_{GC} the weight of the fragment's GC content; the fragment length keeps its distribution. The presets of gc.bias were measured on 30 public libraries (six per dataset) as the ratio of observed fragments to those expected under uniform starts, from uniquely mapped fragments on single-isoform protein-coding transcripts: \"mild\", the median of four datasets (blood and Nextera NovaSeq X, mouse NextSeq 2000, brain NovaSeq 6000), is nearly flat between GC 0.35 and 0.7 (weights 0.81 to 1) and falls to 0.47 at low and 0.61 at high GC; \"strong\", from brain libraries on the NovaSeq X, peaks at GC 0.5 and falls to 0.25 at GC 0.3 and 0.41 at 0.7. The same study on the NovaSeq 6000 gave a mild curve, so GC bias belongs to the library, not to the quality profile. Transcripts are then chosen in proportion to the expression level times the effective length sum_f g(f \\mid f <= L) sum_s w(s, f), which equals the usual effective length without bias. Degradation therefore gives long transcripts fewer reads per base. Degradation starts are drawn exactly; the GC weight is applied by rejection. With GC weights, the effective length is computed exactly at one fragment length per block of ten and scaled within the block. Both options apply to library molecules as well. The 3' bias they produce is a smooth function of position; a drop in coverage along long 3' UTRs, from shorter 3' UTRs being used than annotated, should be simulated through the transcript sequences instead.\n\n_Library molecules, PCR and UMIs._ If duplication.rate, a UMI, the molecule table or the global read order is requested, the library is simulated molecule by molecule. C molecules are drawn as above; each gets a UMI; in each of the pcr.cycles cycles, every copy of molecule j is duplicated with probability eta_j, and each base of a new copy is substituted with probability pcr.error.rate. The library.size read pairs are then drawn from all copies, so molecule j is read in proportion to its number of copies. With strandedness s, a molecule is strand-marked with probability |s|, and then all its read pairs have R1 sense (s > 0) or antisense (s < 0), as in an intact stranded library; otherwise each of its read pairs gets its own random orientation, as when both strands of a fragment are amplified. Each read pair is still sense with probability (1 + s)/2. Each read pair gets its own quality strings and sequencing errors. The expected number of copies is (1+eta)^c, and the expected duplication rate is 1 - E(D)/N with E(D) = sum_j \\{1 - (1 - x_j)^N\\}, x_j the share of copies of molecule j; it is about N/(2C) when N is much smaller than C, and larger when the efficiency varies. The output does not depend on nthreads.\n\nRead names are R followed by a 9-digit read number starting from 0. With truth.in.read.names = TRUE they are followed by the transcript name, the 1-based leftmost positions of the insert parts of R1 and R2 and the fragment length, separated by colons; when molecules are simulated, :m and the molecule number follow. For an inline UMI the positions are those of the insert part of the read. Adapter dimers have the transcript name dimer and fragment length 0. With read.names = \"illumina\", they have the Illumina form @<instrument>:<run>:<flowcell>:<lane>:<tile>:<x>:<y> <read>:N:0:<index>, with read 1, 2 and 3 for R1, R2 and I1. The coordinates are a one-to-one function of the position of the read pair in the files, so names are unique: read pairs fill the lanes in order, in parts that differ by at most one read pair, each lane uses up to 624 tiles (numbered 1101 to 2478, as on a NovaSeq flow cell) with at most 1000 read pairs per tile (more when all 624 are used), and each tile fills a hexagonal grid of wells row by row, with x in about 1000-32000 and y in about 1000-37000. The order of molecules in the files is still random, so a molecule's position on the flow cell is random. The truth requested by truth.in.read.names is then written after the comment, as tx=<transcript>;p1=<R1 position>;p2=<R2 position>;f=<fragment length> and ;m=<molecule>, so that tools such as Picard can still read the tile and coordinates from the name; a UMI with umi.location = \"header\" is appended to the name as _<UMI>, as by umi_tools extract.\n\n_Short inserts and adapters._ A fragment shorter than the read fills only the start of each read: R1 and R2 hold the F bases from their ends of the fragment, as for longer fragments, and then read on into the adapter. The adapter is the adapter element of the quality profile, or the one given by the argument adapter: \"nextera\" (tagmentation libraries), \"truseq\" (ligation libraries), or, in a profile object, a list of two read-through templates r1 and r2 with the placeholders {i7} and {i5} for the indexes. The read-through is the adapter, the index, and the following adapter bases, then G, which two-colour instruments report when there is no signal. For \"nextera\" it is CTGTCTCTTATACACATCTCCGAGCCCACGAGAC, i7 and ATCT in R1, and CTGTCTCTTATACACATCTGACGCTGCCGACGA, i5, GTGTAGATCTCGGTGGTCGCCGTATCATT and AAAAA in R2, as observed in NovaSeq X reads; for \"truseq\" it is AGATCGGAAGAGCACACGTCTGAACTCCAGTCAC, i7 and ATCTCGTATGCCGTCTTCTGCTTG in R1, and AGATCGGAAGAGCGTCGTGTAGGGAAAGAGTGT, then i5 and GTGT when there is an i5, and AGATCTCGGTGGTCGCCGTATCATT in R2. The indexes are those of illumina.header$index when it is given as sequences (\"<i7>\" or \"<i7>+<i5>\"), otherwise example indexes. With an inline UMI, the UMI and spacer come first, then the insert part and the read-through. An adapter dimer has no insert: both reads are read-through. Dimers belong to no transcript and are counted in the attribute \"adapter.dimers\" of the result; with library molecules they replace reads of molecules, like optical copies. Adapter and poly-G bases get qualities and errors from the quality profile like any other base.\n\n_Optical duplicates._ On patterned flow cells a template can also seed a neighbouring well, and the sequencer reports the copy as a separate cluster. With optical.duplication.rate omega > 0, each read pair after the first of a chunk is, with probability omega, such a copy of the read pair just before it: the same fragment (or molecule and PCR sequence type) in the same orientation, and for an adapter dimer the same UMI, with its own quality strings and sequencing errors. A copy replaces the read pair that would have been drawn for its position, so library.size stays the number of clusters, and the number of copies of a source cluster is geometric with mean omega/(1-omega). Copies are written right after their source in both read orders, so with read.names = \"illumina\" they lie in the neighbouring well of the same tile (wells are filled in snake order), well within the distance used by Picard MarkDuplicates for patterned flow cells; only copies that cross a tile or lane boundary do not. With truth.in.read.names, copies are marked by ;opt=1 in the comment of Illumina names.\n\n_Background reads._ Real libraries also hold reads from outside the mature transcripts: intronic reads from unspliced pre-mRNA, intergenic reads from genomic DNA and unannotated transcription, and rRNA reads. They are off by default; with background, they are drawn from a background FASTA file whose first line gives their shares of library.size, and whose records are named by their source:\n\n>#shares intronic=0.05 intergenic=0.002 rRNA=0.004\n>intronic.ENSG00000186529.15 CYP4F3 chr19:15640795-15662825:+ ENST00000221307.13,ENST00000585846.5\n>intergenic.chr19.15662826 chr19:15662826-15712825\n>rRNA.U13369.1 RNA45S U13369.1:1-13314:+\n\nEach record is the sequence of its source: the pre-mRNA (gene span) of a gene, a segment between genes, an rRNA. The shares must be at least 0 and add up to less than 1; the transcripts give the remaining read pairs, so expression.levels keep their meaning for them. Within a source, a record is drawn in proportion to its weight times its effective length: an intronic record weighs the summed expression of the transcripts listed as the last word of its header (matched to the first field of the transcript names, versions ignored), so that a gene that is not expressed gives no intronic reads; intergenic and rRNA records weigh 1. Intronic and rRNA fragments follow strandedness, as RNA does; intergenic fragments take either strand with equal probability, as DNA does. Everything else (fragment lengths, short inserts and adapters, coverage bias, qualities and errors, library molecules, PCR, UMIs, optical copies, read names and order) is as for the transcripts. With truth.in.read.names, the transcript field of a background read is the record name (the first word of its header), and the positions are on the record. The shares are of the read pairs drawn from each source; after alignment, about 56% of the intronic pairs are counted as intronic (the others touch an exon). In 30 public libraries, the source shares were 5 to 18% intronic, 0 to 1% intergenic and 0.5 to 4.4% 45S rRNA in poly(A) libraries, and up to 78% intronic in rRNA-depleted total-RNA libraries; intronic reads were 87 to 98% sense in stranded libraries, and intergenic reads took both strands equally. The defaults of backgroundSequences() (5.6% in all) add realistic noise rather than reproduce a library: Salmon maps about 95% of such a library.",
+    "value": "Writes <output.prefix>_R1.fastq.gz and <output.prefix>_R2.fastq.gz. Returns a data frame with columns TranscriptID, Length and NReads, the number of read pairs simulated from each transcript, and, when degradation.rate or gc.bias is used, EffectiveLength, the bias-weighted effective length, and, when optical.duplication.rate > 0, NOptical, the number of read pairs that are optical copies (an optical copy of an adapter dimer is counted as a dimer). The attribute \"adapter.dimers\" gives the number of adapter-dimer read pairs. When molecules are simulated, it also has NMolecules, the number of molecules of each transcript in the library, and NObserved, the number of them read at least once, and the attribute \"library.complexity\", the number of molecules C in the library (library.size when duplication.rate is not given). With umi.location = \"I1\", <output.prefix>_I1.fastq.gz holds the UMI reads. With molecule.table = TRUE, <output.prefix>_molecules.tsv.gz has the columns molecule, transcript, start, length, strand (+ or - for a strand-marked molecule whose R1 is always sense or antisense, . for an unmarked molecule), umi, efficiency, copies (after PCR), types (sequence variants created by PCR errors) and reads, and, with optical duplicates, optical (how many of the reads are optical copies). With background, the attribute \"background\" is a data frame with one row per background record: ID, source, Length, NReads and, as for the transcripts, NOptical, NMolecules and NObserved. The FASTA file is read once, or twice when expression.levels is named (the background file twice: its headers, then its sequences).",
+    "sections": [],
+    "seealso": "scanFasta"
+  },
+  "simCells.Rd": {
+    "aliases": "simCells",
+    "title": "Simulate a Droplet Single-Cell RNA-seq Library",
+    "description": "simCells simulates the reads of a droplet 3' single-cell library (10x Chromium 3' v3 or v2, or Drop-seq) from a matrix of captured molecules per cell and transcript: a barcode and UMI read (R1), a 3'-anchored cDNA read (R2) and, for 10x, a sample index read (I1), written as gzipped FASTQ files per lane in the 10x naming convention.",
+    "arguments": [
+      {
+        "name": "transcript.file",
+        "text": "FASTA or gzipped FASTA file of transcript sequences, as for simBulk; each transcript ends at its poly(A) site."
+      },
+      {
+        "name": "molecules",
+        "text": "matrix (dense, or sparse of any class of the Matrix package) of captured molecules: one row per cell, with the cell barcode as row name (16 bases for 10x, 12 for Drop-seq, as the profile's protocol requires), and one column per transcript, with the transcript name as column name. These are the biological truth; cell types and their expression are prepared upstream, and loadDroplets adds what the droplet run adds to a pool of cells: multiplets, empty droplets and ambient molecules, with a truth table."
+      },
+      {
+        "name": "output.prefix",
+        "text": "directory and sample name of the output files: <output.prefix>_S1_L00<lane>_R1_001.fastq.gz, _R2_, and _I1_ for 10x, one set per lane, plus <output.prefix>_molecules.tsv.gz when molecule.table = TRUE. Existing files are overwritten. The files are written as <name>.<pid>.part (<pid>: the process id) and renamed one by one when the run is complete, so a run that fails or is interrupted leaves earlier files of the same names unchanged; only a failure of the renaming itself (for example a file locked by another program) can leave some files replaced and others not. Do not run two simulations with the same output names at the same time."
+      },
+      {
+        "name": "library.size",
+        "text": "number of reads. Sequencing saturation follows from the reads per molecule."
+      },
+      {
+        "name": "quality.profile",
+        "text": "name of a built-in droplet profile. The profile is the library: it fixes the protocol (the layout of read 1 and the index read), the lengths of both reads, the quality strings and sequencing errors (R1 and I1 use its first-mate chain, R2 its second), the rate of TSO reads and the distribution of the read-2 start from the transcript's 3' end, all measured on one public run. There are no other library parameters, and estimated or modified profiles are not accepted. \"novaseq-10x\" (default)  10x 3' v3: 16-base barcode, 12-base UMI, I1           R1 28, R2 91  NovaSeq 6000, 10x PBMC 1k v3; TSO 3.6% (7.7% of them at the 5' end), start median 234 \"novaseq-10x-v2\"         10x 3' v2: 16-base barcode, 10-base UMI, I1           R1 28, R2 91  the 10x PBMC 1k v2 library of the same run; TSO 2.7% (12.5% at the 5' end), start median 214 \"novaseq-10x-nuclei\"     10x 3' v3 layout (v3.1 chemistry), I1                 R1 28, R2 90  NovaSeq 6000, 10x 1k mouse kidney nuclei; TSO 6.3% (7.5% at the 5' end), start median 271 \"nextseq-dropseq\"        Drop-seq: 12-base barcode, 8-base UMI, no index read  R1 20, R2 50  NextSeq 500, Macosko et al. (2015); no TSO reads, nominal error rates Read 1 is the barcode, the UMI and poly-T up to the profile's read-1 length (two bases for v2 on a 28-cycle read). The start medians are for transcripts of 500-1000 bases. Read 1 cannot be aligned to the genome, so the error rates of a droplet run cannot be measured on it: the three 10x profiles take the calibrated error rates and substitutions of the bulk profile \"novaseq6000-100\" (see simBulk), from the same instrument with the same quality values."
+      },
+      {
+        "name": "simulate.sequencing.error",
+        "text": "logical; if FALSE, every quality is H and there are no errors."
+      },
+      {
+        "name": "pcr.cycles, pcr.efficiency, pcr.efficiency.sd",
+        "text": "PCR amplification of each molecule, as in simBulk. The efficiency varies between molecules with a standard deviation of 0.15 by default, the value at which the reads per molecule of the single-stage model match Cell Ranger's molecule files of a PBMC run and a nuclei run (the share of molecules with a single read in particular); the real workflow amplifies twice, before and after fragmentation, and the wider spread of one stage stands in for the two."
+      },
+      {
+        "name": "pcr.error.rate",
+        "text": "probability that a base is substituted when a copy is made in PCR, as in simBulk: errors are inherited by later copies, in the UMI and in the cDNA, so that reads of one molecule can carry different UMIs and different cDNA bases. Substitutions are drawn over the UMI and the part of the cDNA that reads can show (the 3' bases from which read 2 can start, as far as the read-2 start distribution of the profile reaches, and, with TSO reads, the 5' bases that read 2 shows), which is exact for the output and keeps the work per molecule bounded; rates above about 0.001 make many copies distinct and need memory in proportion."
+      },
+      {
+        "name": "optical.duplication.rate",
+        "text": "expected fraction of reads that are optical duplicates (0 to 0.5), as in simBulk: each read after the first of a chunk is, with this probability, a copy of the read just before it, the same molecule, PCR sequence type, start and TSO flag with new qualities and errors, written right after its source so that its Illumina name is the neighbouring well of the same tile."
+      },
+      {
+        "name": "illumina.header",
+        "text": "list with instrument, run, flowcell, index (the sample index: the 8 bases of the I1 read, \"ACGTACGT\" if not given; anything else is an error) and lanes, as in simBulk. Read names are always Illumina names."
+      },
+      {
+        "name": "truth.in.read.names",
+        "text": "logical; if TRUE, the comment of every read name carries cb=<barcode>;umi=<UMI>;tx=<transcript>;s=<distance>;m=<molecule>, with ;tso=1 after the distance for a TSO read and ;opt=1 at the end for an optical copy."
+      },
+      {
+        "name": "simplify.transcript.names",
+        "text": "logical; cut transcript names at the first space, tab or | before matching the column names."
+      },
+      {
+        "name": "read.order",
+        "text": "\"chunk\" (default) shuffles the reads within chunks of molecules, which keeps the reads of a molecule close together in the files; \"global\" shuffles all reads through temporary files in tempdir(), so that any part of the files (the first lane, the head of a file) is a random subsample of the library, as in simBulk. Both give the same reads."
+      },
+      {
+        "name": "molecule.table",
+        "text": "logical; write one row per molecule: molecule, cell, transcript, UMI, efficiency, copies and reads (and, with optical copies, their number)."
+      },
+      {
+        "name": "compress.level, nthreads",
+        "text": "as in simBulk."
+      }
+    ],
+    "details": "Every molecule of molecules is captured at the 3' end of its transcript and amplified by PCR; the reads are drawn from the pool of copies, so reads of one molecule are duplicates, as sequencing saturation and UMI counting assume. The cDNA is amplified before it is fragmented, so each read has its own position: R2 starts s bases before the transcript's end, with s drawn from the profile's start.dist truncated at the transcript length, reads the sense strand towards the poly(A) tail and continues in A past the end; with the profile's tso.rate, a read is instead a TSO read: the template-switch oligo and GGG, then the transcript from a start drawn in the same way, since template switching happens mostly where reverse transcription stopped early, on short cDNA; the profile's tso.5prime of the TSO reads come from full-length cDNA and start at the 5' end of the transcript (s equal to its length). Both shares were measured on the run of the profile, from the reads that begin with the oligo. R1 is the barcode followed by the UMI, then poly-T to the profile's first read length (none for v3 and Drop-seq, two bases for v2 on this run); barcode and UMI are sequenced with the quality and error model of the profile, which gives the barcode and UMI errors that correction and deduplication tools handle; with pcr.error.rate > 0 the UMI also carries the substitutions of its PCR lineage, which sequencing does not see as low-quality bases. Reads are written in random order within chunks of molecules (or in global random order) and spread over the lanes in order, in parts that differ by at most one read; the output does not depend on nthreads. Not simulated: reads from outside the transcripts given, antisense reads, 5' assays. Multiplets, empty droplets and ambient molecules come from loadDroplets. Intronic reads of nuclei or unspliced RNA come from internal priming at A-rich stretches of the pre-mRNA, which the simulator reproduces when each priming site is given as a transcript ending at the site (the gene sequence upstream of an A-rich window) with its molecules.",
+    "value": "A list with cells (barcode, molecules, molecules observed in at least one read, reads, and with optical.duplication.rate > 0 the reads that are optical copies), transcripts (the same per transcript), protocol (the protocol of the profile), library.size and duplication, the fraction of reads that are not the first read of their molecule.",
+    "sections": [],
+    "seealso": "simBulk, loadDroplets, moleculesFromCounts, estimateQualityProfile"
+  },
+  "simCounts.Rd": {
+    "aliases": "simCounts",
+    "title": "Simulate Bulk RNA-Seq Counts from an Abundance Matrix",
+    "description": "Expected counts are mu_{gi} = a_{gi} N_i with abundances a_{gi} (columns summing to 1, usually from simAbundance) and library sizes N_i. Dispersions are phi_{gi} = T(mu_{gi})\\,e^{m_{c(i)}}\\,delta_g\\,k_i, with m_{c(i)} = params$mean of the sample's group and delta_g the gene-wise shape with log-mean 0 and k_i = params$k for the samples in params$noisy, 1 otherwise (see simParams). Counts are gamma-Poisson or, if params$duplication.rate is given, drawn through Poisson starting molecules, PCR amplification and Poisson reads.",
+    "arguments": [
+      {
+        "name": "abundance",
+        "text": "a simAbundance object, or a numeric matrix (genes x samples) whose columns sum to 1."
+      },
+      {
+        "name": "params",
+        "text": "a simParams object."
+      },
+      {
+        "name": "library.size",
+        "text": "library sizes. One value is recycled and a vector of length n is used as given; any other length is an error. To draw sizes from a pool of real library sizes, pass library.size = sample(pool, n, replace = TRUE). A simulated count above the largest R integer (2147483647) is an error."
+      },
+      {
+        "name": "group",
+        "text": "group labels, one per sample; needed only with a plain abundance matrix when params$mean, params$duplication.rate or params$pcr.* have one value per group. Taken from a simAbundance object otherwise."
+      },
+      {
+        "name": "composition",
+        "text": "\"fixnull\" (default): library sizes are multiplied by the totals S_i of the simAbundance object, so that non-DE genes keep mu_{gi} = p_g N_i exactly and the libraries of groups with DE are slightly larger, as in the published code of Law et al. (2014). \"rescale\": every library has its expected size library.size, so the rescaling of the abundances makes DE genes shift every other gene by -\\log_2 S_i, which normalization removes. A plain abundance matrix carries no S_i, so its library sizes are used as given; requesting \"fixnull\" explicitly for a plain matrix is an error."
+      }
+    ],
+    "details": "With a vector params$mean, the gene-wise factor delta_g is drawn once per gene with log-mean 0 and multiplied by e^{'mean'_{c(i)}} in group c(i): the groups differ in the level of their dispersions but the same genes are hypervariable in every group. This gives genes with equal means and unequal variances between groups when combined with de = list(prop = 0) in simAbundance, without PCR (see below). Likewise duplication.rate, pcr.cycles and pcr.efficiency may be given per group, for groups prepared with different library protocols; a group with duplication.rate = NA has no library step.\n\nIn a sample with PCR, the reads are drawn at rate N^{mu}_i X_{gi}/sum_h X_{hi} with N^{mu}_i = sum_h mu_{hi}: the sequencer reads a fixed number of fragments from the amplified pool, so each PCR library keeps its expected size, and the sample-level variation of sum_h lambda_{hi} is not passed on. Samples without PCR are Poisson around lambda_{gi} and keep that variation. With PCR, mu_{gi} is therefore the target before amplification: the expected read count E[N^{mu}_i X_{gi}/sum_h X_{hi}] is in general not mu_{gi}, and it depends on the dispersions, so groups with equal mu_{gi} but different dispersions need not have equal mean counts, most visibly when a few genes take most of the library. A pool without molecules gives zero counts.",
+    "value": "A list of class \"simCounts\": counts (integer genes x samples), mu, phi, delta (gene-wise shape factors, log-mean 0), samples (library size, k, and group and batch when known), lfc, lfcVsFirst, deVsFirst, blfc and size (from the simAbundance object, otherwise NULL), composition (the convention applied: \"rescale\" for a plain matrix) and params.",
+    "sections": [],
+    "seealso": null
+  },
+  "simFASTQ.Rd": {
+    "aliases": "simFASTQ",
+    "title": "Simulate paired-end FASTQ files from a simulated TPM matrix",
+    "description": "Step 3 of the simulation: each column of x$tpm, placed in FASTA order (FASTA transcripts that are not simulated get 0), is passed to simBulk() as the expression levels of one library with library size x$library.size, which writes <sample>_R1.fastq.gz and <sample>_R2.fastq.gz to output.dir. The sample names (<group>_rep<k>) become file names, so they must not be empty, contain / or \\, or be . or ...",
+    "arguments": [
+      {
+        "name": "x",
+        "text": "A simTPM object from simTPM()."
+      },
+      {
+        "name": "transcript.file",
+        "text": "Transcriptome FASTA (GENCODE-style headers) that contains every simulated transcript; the reads are drawn from its sequences."
+      },
+      {
+        "name": "output.dir",
+        "text": "Output directory for the FASTQ files and the metadata TSVs (created if needed). A folder holds a complete run exactly when it has targets.tsv.gz."
+      },
+      {
+        "name": "quality.profile",
+        "text": "Quality profile passed to simBulk(): a built-in name (\"novaseqx-150\", \"novaseqx-150-nextera\", \"novaseqx-100\", \"novaseq6000-100\", \"nextseq2000-66\", \"nextseq500-81\") or a profile object from getQualityProfile() or estimateQualityProfile(). The profile fixes the read length and adapter; fragment lengths follow the simBulk() defaults."
+      },
+      {
+        "name": "nthreads",
+        "text": "Number of threads for simBulk(). The output does not depend on it."
+      },
+      {
+        "name": "...",
+        "text": "Further arguments passed to simBulk(), e.g. degradation.rate, gc.bias, duplication.rate, optical.duplication.rate, strandedness, umi.length or background (a background file from backgroundSequences()). simFASTQ() sets expression.levels, output.prefix, library.size and simplify.transcript.names itself; passing any of them is an error."
+      }
+    ],
+    "details": "Eight gzip TSV files are written to output.dir: counts (read pairs per transcript and library, from simBulk()), tpm (the TPM given to simBulk()), lfc (x$lfcVsFirst), transcript.status (x$deVsFirst as 0 / 1) and gene.status (one column per non-reference level; one row per gene for gene.status), design (x$design), settings (setting and value: the quality profile, the library sizes and every argument passed on to simBulk(), as R code, or as an MD5 checksum for long values such as a profile object), and targets (one row per sample: sample, R1, R2, I1 when this run puts UMIs in an index read, as file names in output.dir, so that the folder can be moved, and simBulk()'s adapter.dimers and, when molecules are simulated, library.complexity).\n\nEvery further per-transcript column that simBulk() returns, such as EffectiveLength (with degradation.rate or gc.bias), NOptical (with optical.duplication.rate), and NMolecules and NObserved (when molecules are simulated), is written as <column>.tsv.gz in lower case, laid out like counts. With background (intronic, intergenic and rRNA reads), background.tsv.gz holds the background read pairs per record and library (ID, source, Length, one column per sample); counts keeps the transcript reads only. Every call simulates the reads again. The run is written to a hidden staging folder in output.dir and moved in only when it is complete, so a run that fails or is interrupted leaves output.dir as it was. Moving it in replaces the earlier run: its targets.tsv.gz goes first, then SIRAT's own files of that run that the new run does not write (the FASTQ files listed in its targets, such as I1 files, and the optional tables above), and targets.tsv.gz comes last. Other files in output.dir are left alone.",
+    "value": "Invisibly, the named vector of output file paths (the eight files plus any extra column files and background).",
+    "sections": [],
+    "seealso": "simTPM()"
+  },
+  "simFrac.Rd": {
+    "aliases": "simFrac",
+    "title": "Simulate Fractions with PCR Amplification",
+    "description": "Simulates a library sequenced size times deeper than library.size and divides its counts by size. With duplication rate d in params (d = 0 if duplication.rate is NULL), the deeper library has duplication rate 1 - (1 - d)/'size': each unique molecule is read size times more often. The fractions are multiples of 1/size with the mean of counts at library size library.size, and their technical variance is that of the deeper library divided by size^2 (its variance-to-mean ratio divided by size), slightly above Poisson.",
+    "arguments": [
+      {
+        "name": "abundance",
+        "text": "a simAbundance object, or a numeric matrix (features x samples) whose columns sum to 1."
+      },
+      {
+        "name": "params",
+        "text": "a simParams object. duplication.rate may be given per group but must not be NA."
+      },
+      {
+        "name": "library.size",
+        "text": "library sizes of the fractions. One value, or one per sample, as in simCounts."
+      },
+      {
+        "name": "size",
+        "text": "the depth factor and divisor of the counts. One integer greater than 1."
+      },
+      {
+        "name": "...",
+        "text": "further arguments to simCounts, such as group or composition."
+      }
+    ],
+    "details": "simCounts is called with library sizes library.size * size and duplication.rate 1 - (1 - d)/'size', the other parameters unchanged. Without PCR in params, the deeper library has duplication rate 1 - 1/'size', so on average each molecule gives size reads, one fraction unit.",
+    "value": "The \"simCounts\" list of simCounts, with counts, mu and samples$library.size divided by size and params as given.",
+    "sections": [],
+    "seealso": "simCounts"
+  },
+  "simPairCounts.Rd": {
+    "aliases": "simPairCounts",
+    "title": "Simulate Paired Counts with a Differential Ratio",
+    "description": "Simulates, for every gene and sample, a pair of counts (A_1, A_2) whose total is a bulk RNA-seq count and whose split between the two classes (two alleles, two isoforms, or any two features sharing a total) can differ between groups. The totals T_{gi} come from simCounts; the log2 ratio of gene g in sample i is\n\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     eta_{gi} = \\log_2\\frac{pi_{gi}}{1 - pi_{gi}} = beta_{g,c(i)} + e_{gi}, \\qquad e_{gi} \\sim N(0, sigma_{gi}^2), \\qquad sigma_{gi} = sigma_{c(i)}\\, e^{tau z_g},\n\nwith z_g \\sim N(0, 1), and A_1 \\sim \\mathrm{Binomial}(T, pi), A_2 = T - A_1.",
+    "arguments": [
+      {
+        "name": "abundance",
+        "text": "a simAbundance object, or a numeric matrix (genes x samples) whose columns sum to 1; passed to simCounts."
+      },
+      {
+        "name": "params",
+        "text": "a simParams object for the totals. Its dispersion level sets the biological coefficient of variation (BCV) of the totals, for example simParams(mean = log(0.6^2)) for a BCV of 0.6."
+      },
+      {
+        "name": "ratio",
+        "text": "the differential ratio: list(prop, lfc, dist), drawn as de in simAbundance, whose prop and lfc may be given per group after the first (dist is one family for every group), named by level or in level order (as de in simAbundance), or a G x nlevels(group) matrix of log2-ratio effects beta."
+      },
+      {
+        "name": "sigma",
+        "text": "standard deviation of the sample-to-sample variation of the log2 ratio within a group, >= 0; one value, or one per group (named by level or in level order)."
+      },
+      {
+        "name": "tau",
+        "text": "spread of the gene-wise variation of sigma on the log scale; with tau > 0, sigma is the median of the gene-wise values."
+      },
+      {
+        "name": "library.size",
+        "text": "library sizes, passed to simCounts."
+      },
+      {
+        "name": "group",
+        "text": "group labels, one per sample; needed only with a plain abundance matrix, otherwise taken from the simAbundance object."
+      },
+      {
+        "name": "composition",
+        "text": "passed to simCounts."
+      }
+    ],
+    "details": "The first group is the reference. With ratio given as a list, its effects are 0, so a gene without a differential ratio has pi = 1/2 on the eta scale, and ratioVsFirst is the log2-ratio change of each later group. The differential ratio is independent of any differential expression of the totals, which is set in simAbundance (use de = list(prop = 0) for totals without differential expression).\n\nGiven the total T, A_1 has mean Tm and variance Tm(1 - m)\\{1 + (T - 1)rho\\}, with m = E(pi) and rho = \\mathrm{var}(pi)/\\{m(1 - m)\\}, so the overdispersion relative to the binomial grows with the total and is 0 if and only if sigma = 0. With sigma > 0, E(pi) is pulled towards 1/2, so the log odds of the group-mean proportion are attenuated relative to beta; the truth is defined on the eta scale.\n\nRandom numbers are drawn in the order: simCounts(), the ratio effects, z (G values), e (G x n values), the binomial split. With the same seed, total equals the counts of simCounts() alone.",
+    "value": "A list of class \"simPairCounts\": A1, A2 and total (integer genes x samples, A1 + A2 = total), pi and eta (true proportion and log2 ratio per sample), sigma (the sigma_{gi} used, genes x samples), ratio (genes x groups effects beta), ratioVsFirst (genes x (groups - 1): beta of each later group minus the first), ratioDEVsFirst (ratioVsFirst != 0, the truth for each comparison with the first group), group, and counts, the simCounts result for the totals (including their own differential expression truth).",
+    "sections": [],
+    "seealso": "simAbundance, simCounts"
+  },
+  "simParams.Rd": {
+    "aliases": "simParams",
+    "title": "Parameters of the Smyth-Style Simulation",
+    "description": "Collects the parameters of the biological variation used by simCounts, simFrac, simPairCounts and simTPM (where g is a transcript and delta is drawn per transcript or per gene, unit), and the PCR of the counts. The dispersion of gene g in sample i is phi_{gi} = T(mu_{gi})\\,e^{m_{c(i)}}\\,delta_g\\,k_i, where T is the trend factor, m_{c(i)} the level mean of the sample's group, delta_g the gene-wise shape, drawn once per gene with E\\logdelta_g = 0 and var(\\logdelta_g) = var, and k_i equals k for the samples in noisy and 1 otherwise. So mean and var are the mean and variance of \\log(e^{m}delta_g), the gene-wise dispersion at the plateau of the trend.",
+    "arguments": [
+      {
+        "name": "dist",
+        "text": "distribution of delta_g: \"invchisq\" (delta = s\\,d/chi^2_d, with s chosen so that E\\logdelta = 0), \"lognormal\" (\\logdelta \\sim N(0, 'var')) or \"PTIII\" (Pearson type III, a shifted and scaled gamma: log delta = sign(s) sqrt(var) (G - kappa) / sqrt(kappa) with G ~ Gamma(kappa) and kappa = 4/s^2, so that \\logdelta has mean 0, variance var and skewness s = skewness)."
+      },
+      {
+        "name": "trend",
+        "text": "trend factor: \"null\" (1), \"inverse\" (1 + 1/mu) or \"inv-sq\" ((1 + 1/sqrt{mu})^2)."
+      },
+      {
+        "name": "mean",
+        "text": "log-scale level m of the dispersion, the mean of \\log(e^{m}delta_g); the default log(0.04) is a BCV of 0.2. One number, or a vector with one value per group (named by group level, or in level order) for group-specific dispersion; see simCounts."
+      },
+      {
+        "name": "var",
+        "text": "variance of \\logdelta_g; for \"invchisq\", d = 2\\,psi_1^{-1}('var'). var = 0 gives the same dispersion level for all genes."
+      },
+      {
+        "name": "skewness",
+        "text": "skewness s of \\logdelta_g, used only with dist = \"PTIII\": any finite number, positive for a long upper tail (hypervariable genes), negative for a long lower tail, 0 for the normal limit (the same as \"lognormal\"). NULL (default) uses the skewness of \\logdelta_g under \"invchisq\" with the same var, -psigamma(a, 2) / trigamma(a)^1.5 with psi'(a) = var (about 0.47 for the default var), so that only the shape beyond the third moment differs from \"invchisq\"."
+      },
+      {
+        "name": "k",
+        "text": "dispersion multiplier of noisy samples."
+      },
+      {
+        "name": "noisy",
+        "text": "indices of the noisy samples, whose dispersions are multiplied by k; NULL (default) for none. They must be at most the number of samples simulated."
+      },
+      {
+        "name": "unit",
+        "text": "used by simTPM only: \"transcript\" (default; one delta per transcript) or \"gene\" (one delta shared by the transcripts of a gene: they share the level of their dispersion, while their gamma draws stay independent, so their fluctuations are not coordinated). In simCounts every row has its own delta."
+      },
+      {
+        "name": "duplication.rate",
+        "text": "expected fraction of reads that are PCR duplicates, strictly between 0 and 1, as in simBulk. NULL (default) means gamma-Poisson counts with no library step; NA turns PCR off in that group. One value, or one per group as for mean. See Details. Counts only: simTPM refuses it, since the PCR of reads is set in simFASTQ or simBulk."
+      },
+      {
+        "name": "pcr.cycles",
+        "text": "number of PCR cycles, used only with a duplication.rate. One value, or one per group."
+      },
+      {
+        "name": "pcr.efficiency",
+        "text": "PCR efficiency in (0, 1], the probability that a copy is duplicated in a cycle. One value, or one per group."
+      }
+    ],
+    "details": "The PCR arguments follow simBulk. A sample with PCR has M_gi ~ Poisson(rholambda_{gi}) starting molecules, which are amplified for pcr.cycles cycles and then read. rho, the number of molecules per expected read (library complexity over library size), is solved from duplication.rate d with the formula of simBulk, d = 1 - rho\\,E[1 - \\exp\\{-X/(rho\\,E X)\\}], where X is the number of copies of one molecule. The rate does not depend on the library size. simCounts returns counts, not reads, so the rate is the expected duplicate fraction, not one counted in the output.",
+    "value": "A list of class \"simParams\" with the fields above.",
+    "sections": [],
+    "seealso": null
+  },
+  "simTPM.Rd": {
+    "aliases": ["simTPM", "print.simTPM"],
+    "title": "Simulate transcript-level TPM with a DTE / DTU structure",
+    "description": "Step 2 of the simulation (step 1 is the baseline from makeBaseline(); step 3 is simFASTQ()). The design says which genes change in each non-reference group and how (see makeDesign()); the per-group means are the baseline with these effects applied, and every sample receives biological variation: a gamma draw around its group mean with dispersion phi_{ti} = T(mu_{ti}) \\, delta_{u(t)} \\, k_i \\, e^{m_{g(i)}} (see simParams()). Every column is rescaled to 10^6.",
+    "arguments": [
+      {
+        "name": "baseline",
+        "text": "Data frame with columns TranscriptID, GeneID, Baseline (relative abundance on the TPM scale; normalised to sum to one) and optionally EffectiveLength, as returned by makeBaseline(). Its rows are the simulated transcripts. EffectiveLength is needed only for a dispersion trend."
+      },
+      {
+        "name": "group",
+        "text": "Factor (or vector) of sample groups, one entry per sample. The first level is the reference group."
+      },
+      {
+        "name": "de",
+        "text": "The differential design. Either a list with one element per case, list(DTE = list(prop, lfc, dist), DTU = ..., DTUswap = ..., DTEDTU = ...), from which makeDesign() draws a design independently for each non-reference level; or a design data frame (GeneID, level, case, lfc, isoform), for example from makeDesign() and edited, used as it is. In a design data frame, factor columns are read from their labels; DTU and DTEDTU take one isoform and DTUswap two distinct isoforms; and a row that leaves its gene unchanged against the reference level (for example a DTUswap of two isoforms that the centring of the gene's DTE or DTEDTU effects makes equal) is an error. list() gives no differential expression."
+      },
+      {
+        "name": "params",
+        "text": "The biological variation, a list from simParams() (a plain list is completed by it); unit sets one gene-wise factor per transcript or per gene. PCR (duplication.rate) is not allowed: the PCR of reads is set in simFASTQ()."
+      },
+      {
+        "name": "library.size",
+        "text": "Library size (read pairs) per sample: one value or one per sample, each rounding to a whole number from 1 to 999999999. It gives the expected counts of a dispersion trend and is used by simFASTQ()."
+      },
+      {
+        "name": "x",
+        "text": "A simTPM object."
+      },
+      {
+        "name": "...",
+        "text": "Ignored."
+      }
+    ],
+    "details": "The log2 effects of the expression cases (\"DTE\", \"DTEDTU\") are centred on the midpoint of their range across the groups: a transcript changed by beta in one group gets +beta/2 there and -beta/2 in every other group (the idea of simAbundance(effects = \"centred\"), which centres on the mean). The group totals (size) then stay close to each other, so the rescaling to TPM hardly shifts the null transcripts. The usage cases (\"DTU\", \"DTUswap\") are not centred: they act on the gene's reference-group abundances, so the gene total equals that of the reference. The effects against the reference (lfcVsFirst) are those of the design.\n\nsimBulk() adds only technical variation, so the biological variation between replicates is in tpm. The TPM is a per-molecule abundance: simBulk() gives each transcript reads in proportion to its TPM times its effective length. For a dispersion trend the expected count of transcript t in sample i is mu_{ti} = N_i M_{ti} \\ell_t / sum_s M_{si} \\ell_s, with N_i the library.size, M the group mean TPM and \\ell the effective length.",
+    "value": "An object of class \"simTPM\", a list with\n\ntpm\n          Matrix of TPM, one row per baseline transcript and one column per sample (named <group>_rep<k>); every column sums to 10^6.\n\nmean\n          Noise-free TPM per group (one column per level of group), each column summing to 10^6.\n\nphi\n          The dispersions, transcripts x samples.\n\ngroup\n          The group factor.\n\nbaseline\n          The baseline data frame, Baseline normalised.\n\ndesign\n          The design data frame: one row per differential gene and non-reference level.\n\nlfc\n          Log2 effect of each transcript in each group against the baseline (transcripts x levels, before the rescaling to TPM; 0 for unexpressed transcripts). Centred across the groups for the expression cases, so the reference column is not 0 for a \"DTE\" or \"DTEDTU\" gene.\n\nlfcVsFirst\n          Transcripts x non-reference levels: log2 effect against the reference group (before the rescaling to TPM; 0 for unexpressed transcripts).\n\ndeVsFirst\n          lfcVsFirst != 0: TRUE if the transcript changes against the reference.\n\ngene.status\n          Transcripts x non-reference levels: the case of its gene in that level, or \"Null\".\n\nsize\n          Total abundance of each group before the rescaling to TPM (the baseline sums to 1).\n\nlibrary.size\n          Library size per sample.\n\nparams\n          The simParams used.",
+    "sections": [],
+    "seealso": "makeBaseline(), simParams(), simFASTQ(), makeDesign(), registerCase()"
+  },
+  "SIRAT-package.Rd": {
+    "aliases": ["SIRAT-package", "SIRAT"],
+    "title": "Simulation of Sequencing Data as Counts and FASTQ Files",
+    "description": "SIRAT simulates sequencing data from a known truth, either as count matrices or as gzipped FASTQ files. A simulation has three layers: the expected abundance of every gene or transcript with its known effects, the biological variation between samples, and the output, either counts (sampling and PCR as a count model) or reads (fragments, PCR, sequencing errors and read layouts simulated read by read). The read engine samples fragments in C with the xoshiro256** generator and generates and compresses the reads in parallel with OpenMP; its output is reproducible for a given seed and does not depend on the number of threads.",
+    "arguments": [],
+    "details": null,
+    "value": null,
+    "sections": [
+      {
+        "title": "Expected abundance and known effects",
+        "text": "simAbundance\n          gene abundances of a group design, with differential expression and batch effects, from a built-in or given baseline.\n\nmakeBaseline, makeDesign\n          transcript baseline from salmon quantifications, and a design of differential transcript expression and usage; registerCase and caseNames manage the kinds of change."
+      },
+      {
+        "title": "Biological variation",
+        "text": "simParams\n          gene-wise dispersions (inverse chi-square, log-normal or Pearson type III), mean-dispersion trend, noisy samples; simParams also sets PCR for the counts."
+      },
+      {
+        "title": "Counts",
+        "text": "simCounts, simFrac, simPairCounts\n          gene counts, fractional counts and paired counts (two classes of reads per gene)."
+      },
+      {
+        "title": "Reads (FASTQ)",
+        "text": "simTPM, simFASTQ\n          transcripts per million of every sample of a transcript-level design, and their bulk RNA-seq reads with the truth tables.\n\nsimBulk\n          one bulk paired-end library from expression levels.\n\nsimCells\n          a droplet single-cell library (10x Chromium 3' v3 or v2, Drop-seq) from molecules per cell and transcript; moleculesFromCounts makes them from a cells x genes count matrix and loadDroplets loads cells into droplets (multiplets, empty droplets, ambient molecules).\n\natacSampler, simATAC\n          the regions of a bulk ATAC-seq design on a genome, and the library of one sample from its accessibilities.\n\nscanFasta, estimateQualityProfile, getQualityProfile, backgroundSequences\n          summary of a FASTA file, quality profiles from real reads and the built-in ones, and the background sequences (pre-mRNA, intergenic, rRNA) of a genome."
+      }
+    ],
+    "seealso": null
+  }
+}

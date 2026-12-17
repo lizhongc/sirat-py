@@ -1,0 +1,1 @@
+{"case":"core_fastaHeaders","seed":null,"value":{"type":"list","value":[{"type":"character","value":["#shares intronic=0.05 intergenic=0.02 rRNA=0.01","intronic.1 ENST00000000.1,ENST00000001.1","intronic.2 ENST00000002.1","intergenic.1","rRNA.1"]},{"type":"integer","value":[0,400,350,500,300]}],"names":["header","length"]},"warnings":[],"error":null}

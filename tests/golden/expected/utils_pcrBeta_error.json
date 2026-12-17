@@ -1,0 +1,1 @@
+{"case":"utils_pcrBeta_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"pcr.efficiency.sd must be smaller than sqrt(pcr.efficiency * (1 - pcr.efficiency)) = 0.4."}

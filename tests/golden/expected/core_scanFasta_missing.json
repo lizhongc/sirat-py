@@ -1,0 +1,1 @@
+{"case":"core_scanFasta_missing","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"cannot open the FASTA file 'tests/golden/data/no-such-file.fa'"}

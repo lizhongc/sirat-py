@@ -1,0 +1,1 @@
+{"case":"simTPM_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"params$duplication.rate must be NULL: the PCR of reads is set in simFASTQ() or simBulk()"}

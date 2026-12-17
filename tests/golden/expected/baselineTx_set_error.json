@@ -1,0 +1,1 @@
+{"case":"baselineTx_set_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"set = \"canonical\" needs 'assembly' and 'release' (GENCODE GTF tags)"}

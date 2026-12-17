@@ -1,0 +1,1 @@
+{"case":"params_error_arg","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"'arg' should be one of “invchisq”, “lognormal”, “PTIII”"}

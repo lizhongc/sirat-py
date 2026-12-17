@@ -1,0 +1,1 @@
+{"case":"simFASTQ_error","seed":117,"value":{"type":"NULL"},"warnings":[],"error":"simFASTQ() sets library.size, output.prefix itself (from x and output.dir); do not pass them in ..."}

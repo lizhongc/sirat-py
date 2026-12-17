@@ -1,0 +1,1 @@
+{"case":"quality_error","seed":null,"value":{"type":"NULL"},"warnings":[],"error":"name must be one of ‘novaseqx-150’, ‘novaseqx-150-nextera’, ‘novaseqx-100’, ‘novaseq6000-100’, ‘nextseq500-81’, ‘nextseq2000-66’, ‘novaseq-10x’, ‘novaseq-10x-v2’, ‘novaseq-10x-nuclei’, ‘nextseq-dropseq’."}

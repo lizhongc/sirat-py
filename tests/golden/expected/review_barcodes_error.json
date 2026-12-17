@@ -1,0 +1,1 @@
+{"case":"review_barcodes_error","seed":203,"value":{"type":"NULL"},"warnings":[],"error":"barcode.length = 4 gives 256 distinct barcodes, fewer than the 300 droplets in use; use longer barcodes or fewer droplets."}
